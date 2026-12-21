@@ -84,6 +84,8 @@ type App struct {
 	pushed     pushedMusic
 	rows       [maxInfoRows]infoRow
 	rot        core.Rotator
+	avail      []core.Screen // the screens in the rotation at the last Step
+	nextShown  bool          // the Next arrow is lit: more than one screen, and no message up
 	queue      core.Queue
 	visible    bool // the page is in view
 	forMessage bool // the page was opened for a message and closes when they are done
@@ -124,7 +126,13 @@ func (a *App) applyLocale(tz string, clock24 bool, d addonapi.Device) {
 
 // Init sets the page (a canvas with the picture as its background) and reads what the device knows.
 func (a *App) Init(ctx context.Context) error {
-	if err := a.api.SetScene(ctx, addonapi.OnPage, addonapi.Canvas(imageName, "")); err != nil {
+	if _, err := a.api.PutImage(ctx, navImage, clearPNG()); err != nil {
+		return err
+	}
+	b := nextBox(a.matrix.W, a.matrix.H, a.screen.Dx(), a.screen.Dy())
+	next := addonapi.CanvasSlot(navNext, b[0], b[1], b[2], b[3], addonapi.ImageNamed(navImage))
+	next.Press = true
+	if err := a.api.SetScene(ctx, addonapi.OnPage, addonapi.Canvas(imageName, "", next)); err != nil {
 		return err
 	}
 	a.setDisplayEntity(ctx, false)
@@ -216,7 +224,7 @@ func (a *App) Event(ctx context.Context, ev addonapi.Event, now time.Time) (stop
 	case addonapi.EventWeather:
 		var w addonapi.Weather
 		if ev.Decode(&w) == nil {
-			a.weather = w
+			a.takeWeather(w, nil)
 		}
 	case addonapi.EventRadioState:
 		var r addonapi.RadioState
@@ -251,7 +259,29 @@ func (a *App) Screen(ctx context.Context, ev addonapi.ScreenEvent, now time.Time
 		if err := a.api.CloseScreen(ctx); err != nil {
 			log.Printf("screen.close: %v", err)
 		}
+	case addonapi.EventTouch:
+		if ev.Touch.ID == navNext {
+			a.move(now, 1)
+		}
+	case addonapi.EventSwipe:
+		switch ev.Swipe.Direction {
+		case "left":
+			a.move(now, 1)
+		case "right":
+			a.move(now, -1)
+		}
 	}
+}
+
+// move goes to the next screen (dir 1) or the one before (-1). A message up is put away instead, as
+// Dismiss does, and the rotation comes back where it was.
+func (a *App) move(now time.Time, dir int) {
+	if a.showingMsg {
+		a.queue.Dismiss()
+		return
+	}
+	a.rot.Step(now, a.avail, dir)
+	a.animStart, a.last = now, nil
 }
 
 func (a *App) entity(ctx context.Context, c addonapi.EntityCommand, now time.Time) {
@@ -390,28 +420,25 @@ func (a *App) music(now time.Time) (render.Music, bool) {
 	return render.Music{}, false
 }
 
+// infoRows is the information screen: the weather now and today's high and low, the rows Home
+// Assistant sent, and the next hours' forecast in whatever room is left. With no Home Assistant set up
+// the device's own weather alone fills it.
 func (a *App) infoRows() []render.InfoRow {
-	var out []render.InfoRow
-	white := core.ParseColor("white", color.RGBA{})
-	if a.set.ShowWeather && a.weather.Available && a.weather.Current != nil {
-		w := a.weather.Current
-		txt := ""
-		if w.Temperature != nil {
-			txt = fmt.Sprintf("%.0f°%s", *w.Temperature, a.weather.Units)
-		}
-		if w.Humidity != nil {
-			txt += fmt.Sprintf(" %.0f%%", *w.Humidity)
-		}
-		if txt != "" {
-			out = append(out, render.InfoRow{Icon: core.WeatherIcon(w.Condition, a.has), Text: strings.TrimSpace(txt), Color: white})
-		}
-	}
+	n := a.matrix.H / 8
+	now, hours := a.weatherRows()
+	out := now
 	for _, r := range a.rows {
 		if r.Text != "" {
 			out = append(out, render.InfoRow{Icon: r.Icon, Text: r.Text, Color: r.Color})
 		}
 	}
-	if n := a.matrix.H / 8; len(out) > n {
+	for _, h := range hours {
+		if len(out) >= n {
+			break
+		}
+		out = append(out, h)
+	}
+	if len(out) > n {
 		out = out[:n]
 	}
 	return out
@@ -452,6 +479,7 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	)
 	if m, ok := a.queue.Current(now); ok {
 		a.showingMsg = true
+		a.nextShown = false
 		scr = render.Message{Text: m.Text, Icon: m.Icon, Color: m.Color, Flash: m.Flash}
 		scroll = core.Scrolls(widthFn, a.room(m.Icon), m.Text)
 		flash = m.Flash
@@ -472,7 +500,9 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 		rows := a.infoRows()
 		mus, playing := a.music(now)
 		avail := core.Available(a.set, len(rows), playing)
+		a.avail = avail
 		cur := a.rot.Update(now, avail, a.set.Rotate)
+		a.nextShown = len(avail) > 1
 		t = now.Sub(a.animStart)
 		if len(avail) > 1 {
 			deadline = a.rot.Deadline(a.set.Rotate)
@@ -506,6 +536,9 @@ func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration) {
 	m := frameFn(a.matrix, scr, t)
 	if m == nil {
 		return
+	}
+	if a.nextShown {
+		drawNext(m)
 	}
 	if a.lastSize == a.matrix && bytes.Equal(a.last, m.Pix) {
 		return // unchanged: nothing is drawn or sent

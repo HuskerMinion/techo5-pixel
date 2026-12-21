@@ -88,3 +88,38 @@ func has(l []Screen, s Screen) bool {
 	}
 	return false
 }
+
+// Step moves dir places along the available screens (1 the next, -1 the one before), as a tap on Next
+// or a swipe does, and starts the new one's time.
+func (r *Rotator) Step(now time.Time, avail []Screen, dir int) Screen {
+	if len(avail) == 0 {
+		avail = []Screen{Clock}
+	}
+	i := index(avail, r.cur)
+	if i < 0 || !r.started {
+		i = 0
+	}
+	n := len(avail)
+	r.started, r.cur, r.since = true, avail[((i+dir)%n+n)%n], now
+	return r.cur
+}
+
+// Jump shows the available screen at i, as a tap on one of the page dots does, and starts its time.
+func (r *Rotator) Jump(now time.Time, avail []Screen, i int) Screen {
+	if i >= 0 && i < len(avail) {
+		r.started, r.cur, r.since = true, avail[i], now
+	}
+	return r.cur
+}
+
+// Index is where the current screen is among avail, or -1.
+func (r *Rotator) Index(avail []Screen) int { return index(avail, r.cur) }
+
+func index(l []Screen, s Screen) int {
+	for i, x := range l {
+		if x == s {
+			return i
+		}
+	}
+	return -1
+}
