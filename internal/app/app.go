@@ -79,6 +79,7 @@ type App struct {
 	matrix     render.Size
 	screen     image.Rectangle
 	weather    addonapi.Weather
+	weatherWhy string // why there was no weather the last time it was asked, "" with weather
 	radio      addonapi.RadioState
 	pushed     pushedMusic
 	rows       [maxInfoRows]infoRow
@@ -127,9 +128,7 @@ func (a *App) Init(ctx context.Context) error {
 		return err
 	}
 	a.setDisplayEntity(ctx, false)
-	if w, err := a.api.WeatherGet(ctx); err == nil {
-		a.weather = w
-	}
+	a.takeWeather(a.api.WeatherGet(ctx))
 	if r, err := a.api.RadioStatus(ctx); err == nil {
 		a.radio = r
 	}
@@ -148,7 +147,28 @@ func (a *App) RefreshWeather(ctx context.Context, now time.Time) {
 			return
 		}
 	}
-	if w, err := a.api.WeatherGet(ctx); err == nil {
+	a.takeWeather(a.api.WeatherGet(ctx))
+}
+
+// takeWeather keeps the device's answer, and logs only when what it says changes (no weather, an error,
+// back again), so a device without weather does not grow the log every two minutes.
+func (a *App) takeWeather(w addonapi.Weather, err error) {
+	why := ""
+	switch {
+	case err != nil:
+		why = "weather.get: " + err.Error()
+	case !w.Available || w.Current == nil:
+		why = "the device has no weather yet"
+	}
+	if why != a.weatherWhy {
+		if why != "" {
+			log.Print(why)
+		} else if a.weatherWhy != "" {
+			log.Print("weather: the device has it now")
+		}
+		a.weatherWhy = why
+	}
+	if err == nil {
 		a.weather = w
 	}
 }
