@@ -224,3 +224,23 @@ func TestMatrixFor(t *testing.T) {
 		}
 	}
 }
+
+// Step goes to the next screen or the one before, round the available ones, and starts its time.
+func TestRotatorStep(t *testing.T) {
+	var r Rotator
+	t0 := time.Unix(0, 0)
+	avail := []Screen{Clock, Info, Music}
+	r.Update(t0, avail, time.Minute)
+	if got := r.Step(t0.Add(time.Second), avail, 1); got != Info {
+		t.Fatalf("next from the clock = %v, want Info", got)
+	}
+	if got := r.Step(t0.Add(2*time.Second), avail, -1); got != Clock {
+		t.Fatalf("back from Info = %v, want Clock", got)
+	}
+	if got := r.Step(t0.Add(3*time.Second), avail, -1); got != Music {
+		t.Fatalf("back from the clock = %v, want Music (round)", got)
+	}
+	if d := r.Deadline(time.Minute); !d.Equal(t0.Add(3*time.Second + time.Minute)) {
+		t.Fatalf("deadline %v: the step did not start the screen's time", d)
+	}
+}
