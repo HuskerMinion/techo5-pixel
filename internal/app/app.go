@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/jpeg"
 	"log"
 	"strings"
@@ -43,6 +42,9 @@ var (
 	widthFn   = render.TextWidth
 	nowFn     = time.Now
 	jpegQuals = []int{80, 65, 50, 35}
+	// moveQuals are for a picture the next frame replaces at once: a smaller one is quicker to make,
+	// send and decode, and its loss does not show on moving LEDs.
+	moveQuals = []int{55, 35}
 )
 
 // API is what the add-on uses of the daemon.
@@ -520,7 +522,7 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 			scr = a.clock(now)
 		}
 	}
-	a.draw(ctx, scr, t)
+	a.draw(ctx, scr, t, scroll || flash)
 	wait := core.Interval(scroll, flash)
 	if wait >= time.Second {
 		// A still screen draws on the second, so the colon blinks with the clock.
@@ -532,7 +534,7 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	return max(wait, 10*time.Millisecond)
 }
 
-func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration) {
+func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration, moving bool) {
 	m := frameFn(a.matrix, scr, t)
 	if m == nil {
 		return
@@ -546,9 +548,12 @@ func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration) {
 	if a.dst == nil || a.dst.Bounds() != a.screen {
 		a.dst = image.NewRGBA(a.screen)
 	}
-	draw.Draw(a.dst, a.dst.Bounds(), image.Black, image.Point{}, draw.Src)
 	panelFn(a.dst, m)
-	data, err := a.encode(a.dst)
+	quals := jpegQuals
+	if moving {
+		quals = moveQuals
+	}
+	data, err := a.encode(a.dst, quals)
 	if err != nil {
 		log.Printf("encode: %v", err)
 		return
@@ -563,10 +568,10 @@ func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration) {
 	a.lastSize = a.matrix
 }
 
-// encode is the screen-sized picture as a JPEG that fits one image.put: the best quality that does.
-func (a *App) encode(img *image.RGBA) ([]byte, error) {
+// encode is the screen-sized picture as a JPEG that fits one image.put: the best quality of quals that does.
+func (a *App) encode(img *image.RGBA, quals []int) ([]byte, error) {
 	var data []byte
-	for _, q := range jpegQuals {
+	for _, q := range quals {
 		a.buf.Reset()
 		if err := jpeg.Encode(&a.buf, img, &jpeg.Options{Quality: q}); err != nil {
 			return nil, err

@@ -21,10 +21,12 @@ func TestRealRendererFitsAnImage(t *testing.T) {
 		m := render.Frame(sz.m, render.Clock{Now: time.Date(2026, 12, 21, 12, 34, 56, 0, time.UTC), Temp: "72°"}, 0)
 		dst := image.NewRGBA(sz.r)
 		render.Panel(dst, m)
-		b, err := (&App{}).encode(dst)
-		if err != nil || len(b) > addonapi.MaxImage {
-			t.Fatalf("%v: %d bytes, %v", sz.m, len(b), err)
+		for _, quals := range [][]int{jpegQuals, moveQuals} {
+			b, err := (&App{}).encode(dst, quals)
+			if err != nil || len(b) > addonapi.MaxImage {
+				t.Fatalf("%v: %d bytes, %v", sz.m, len(b), err)
+			}
+			t.Logf("%v: %d bytes", sz.m, len(b))
 		}
-		t.Logf("%v: %d bytes", sz.m, len(b))
 	}
 }

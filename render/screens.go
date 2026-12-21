@@ -19,7 +19,7 @@ var (
 )
 
 const (
-	scrollRate = 20 // LEDs per second
+	scrollRate = 15 // LEDs per second: 3 a frame at 5 frames a second
 	scrollGap  = 16 // empty LEDs before the text repeats
 )
 
@@ -218,7 +218,7 @@ func drawMessage(img *image.RGBA, m Message, t time.Duration) {
 		x0 = 13
 	}
 	scrollTextFn(img, font7, m.Text, x0, W-3, (H-7)/2, col, t, true)
-	if m.Flash && (t/(250*time.Millisecond))%2 == 0 {
+	if m.Flash && (t/(400*time.Millisecond))%2 == 0 { // two frames on, two off
 		hline(img, 0, W-1, 0, c)
 		hline(img, 0, W-1, H-1, c)
 		for y := 0; y < H; y++ {

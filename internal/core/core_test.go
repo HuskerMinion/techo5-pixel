@@ -203,7 +203,7 @@ func TestFrameRateStillVersusScrolling(t *testing.T) {
 	if Interval(false, false) != time.Second {
 		t.Fatal("still is 1 fps")
 	}
-	if Interval(true, false) != AnimEvery || Interval(false, true) != AnimEvery || AnimEvery > 100*time.Millisecond {
+	if Interval(true, false) != AnimEvery || Interval(false, true) != AnimEvery || AnimEvery != 200*time.Millisecond {
 		t.Fatal("animation interval")
 	}
 	if Scrolls(width, 64, "hi", "ok") {

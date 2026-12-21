@@ -3,10 +3,11 @@ package core
 import "time"
 
 // Frame intervals: a still screen draws once a second (the clock's colon); while text scrolls or a
-// border flashes it draws as fast as the device draws a page (10 times a second at most).
+// border flashes it draws 5 times a second. Every frame is a whole screen's picture for the device to
+// decode: at 10 a second a Show 5 spent more than one of its cores on it.
 const (
 	StillEvery = time.Second
-	AnimEvery  = 100 * time.Millisecond
+	AnimEvery  = 200 * time.Millisecond
 )
 
 // Interval is how long to wait before the next frame.

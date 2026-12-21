@@ -60,11 +60,11 @@ func TestScrollMoves(t *testing.T) {
 
 func TestFlashToggles(t *testing.T) {
 	m := Message{Text: "HI", Color: color.RGBA{255, 0, 0, 255}, Flash: true}
-	on, off := Frame(Show5, m, 0), Frame(Show5, m, 300*time.Millisecond)
+	on, off := Frame(Show5, m, 0), Frame(Show5, m, 500*time.Millisecond)
 	if on.RGBAAt(0, 0).R == 0 || off.RGBAAt(0, 0).R != 0 {
 		t.Errorf("flash: on %v off %v", on.RGBAAt(0, 0), off.RGBAAt(0, 0))
 	}
-	if Frame(Show5, m, 500*time.Millisecond).RGBAAt(0, 0).R == 0 {
+	if Frame(Show5, m, 900*time.Millisecond).RGBAAt(0, 0).R == 0 {
 		t.Error("flash is not 2 Hz")
 	}
 }
