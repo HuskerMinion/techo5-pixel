@@ -7,11 +7,16 @@ import (
 	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
 )
 
+// weatherEvery is how often the weather is looked at again while there is none or it is stale.
+const weatherEvery = 2 * time.Minute
+
 // Loop runs the app until shutdown, the connection ending or ctx. It sleeps until the next frame is due,
 // and not at all while the page is out of view.
 func Loop(ctx context.Context, a *App, events <-chan addonapi.Event, screens <-chan addonapi.ScreenEvent, done <-chan struct{}) error {
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
+	weather := time.NewTicker(weatherEvery)
+	defer weather.Stop()
 	for {
 		wait := a.Step(ctx, nowFn())
 		if !timer.Stop() {
@@ -47,6 +52,10 @@ func Loop(ctx context.Context, a *App, events <-chan addonapi.Event, screens <-c
 			a.Screen(opCtx, ev, nowFn())
 			cancel()
 		case <-tick:
+		case <-weather.C:
+			opCtx, cancel := context.WithTimeout(ctx, opTimeout)
+			a.RefreshWeather(opCtx, nowFn())
+			cancel()
 		case <-done:
 			return nil
 		case <-ctx.Done():

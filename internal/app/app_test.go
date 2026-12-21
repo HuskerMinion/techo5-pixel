@@ -304,3 +304,30 @@ func TestSettingsEventChangesRotation(t *testing.T) {
 		t.Fatalf("%+v", a.set)
 	}
 }
+
+// An add-on started before the device's first forecast picks the weather up when it asks again, and a
+// fresh forecast is not asked for again.
+func TestWeatherIsAskedAgainWhileMissing(t *testing.T) {
+	a, f := newApp(t, 1280, 800)
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	f.weather = addonapi.Weather{Available: false}
+	a.RefreshWeather(context.Background(), now)
+	if a.weather.Available {
+		t.Fatal("weather taken while the device had none")
+	}
+	temp := 41.0
+	f.weather = addonapi.Weather{Available: true, Updated: now.Format(time.RFC3339), Current: &addonapi.WeatherCurrent{Condition: "sunny", Temperature: &temp}}
+	a.RefreshWeather(context.Background(), now)
+	if !a.weather.Available {
+		t.Fatal("weather not picked up when asked again")
+	}
+	f.weather = addonapi.Weather{Available: false}
+	a.RefreshWeather(context.Background(), now.Add(time.Hour))
+	if !a.weather.Available {
+		t.Error("a fresh forecast was replaced by asking again")
+	}
+	a.RefreshWeather(context.Background(), now.Add(3*time.Hour))
+	if a.weather.Available {
+		t.Error("a stale forecast was not asked for again")
+	}
+}

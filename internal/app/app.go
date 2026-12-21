@@ -136,6 +136,23 @@ func (a *App) Init(ctx context.Context) error {
 	return nil
 }
 
+// weatherStale is how old the device's weather may be before it is asked for again.
+const weatherStale = 2 * time.Hour
+
+// RefreshWeather asks the device for the weather again while there is none, or what there is has gone
+// stale: the weather event comes only when the forecast changes, so an add-on started before the
+// device's first forecast (right after a restart) would otherwise go without until the next change.
+func (a *App) RefreshWeather(ctx context.Context, now time.Time) {
+	if a.weather.Available && a.weather.Current != nil {
+		if t, err := time.Parse(time.RFC3339, a.weather.Updated); err == nil && now.Sub(t) < weatherStale {
+			return
+		}
+	}
+	if w, err := a.api.WeatherGet(ctx); err == nil {
+		a.weather = w
+	}
+}
+
 func (a *App) setDisplayEntity(ctx context.Context, on bool) {
 	if err := a.api.SetEntity(ctx, EntityDisplay, on); err != nil {
 		log.Printf("entity.set %s: %v", EntityDisplay, err)
