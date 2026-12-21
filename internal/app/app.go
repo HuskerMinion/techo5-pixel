@@ -331,8 +331,7 @@ func (a *App) command(ctx context.Context, c addonapi.CommandEvent, now time.Tim
 	case CmdMusic:
 		a.setMusic(c.Args, now)
 	case CmdDismiss:
-		a.queue.Dismiss()
-		a.showingMsg = false
+		a.queue.Dismiss() // Step sees it gone, and closes a page that was opened for it
 	default:
 		err = fmt.Errorf("no command %q", c.Command)
 	}
@@ -488,7 +487,7 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 		t = now.Sub(a.queue.Started())
 		deadline, _ = a.queue.Deadline()
 	} else {
-		if a.showingMsg {
+		if a.showingMsg || a.forMessage {
 			a.showingMsg = false
 			a.rot.Restart(now)
 			if a.forMessage {

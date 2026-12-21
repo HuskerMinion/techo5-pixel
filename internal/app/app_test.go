@@ -331,3 +331,35 @@ func TestWeatherIsAskedAgainWhileMissing(t *testing.T) {
 		t.Error("a stale forecast was not asked for again")
 	}
 }
+
+// Dismiss puts away the page a message opened, whether or not the message was drawn yet; a page that
+// was already up stays.
+func TestDismissClosesThePageAMessageOpened(t *testing.T) {
+	fakeRender(t)
+	ctx := context.Background()
+	for _, drawn := range []bool{true, false} {
+		a, f := newApp(t, 960, 480)
+		cmd(a, CmdMessage, map[string]any{"text": "x"}, t0)
+		if !drawn {
+			cmd(a, CmdDismiss, nil, t0)
+		}
+		shown(a, t0)
+		a.Step(ctx, t0)
+		if drawn {
+			cmd(a, CmdDismiss, nil, t0.Add(time.Second))
+			a.Step(ctx, t0.Add(time.Second))
+		}
+		if f.closes != 1 {
+			t.Errorf("drawn %v: %d closes, want 1", drawn, f.closes)
+		}
+	}
+	a, f := newApp(t, 960, 480)
+	shown(a, t0)
+	cmd(a, CmdMessage, map[string]any{"text": "x"}, t0)
+	a.Step(ctx, t0)
+	cmd(a, CmdDismiss, nil, t0.Add(time.Second))
+	a.Step(ctx, t0.Add(time.Second))
+	if f.closes != 0 {
+		t.Error("a page already up was closed")
+	}
+}
