@@ -1,0 +1,510 @@
+// Package app is the pixel display add-on: it follows the device and Home Assistant, decides what shows,
+// and sends the pictures to the add-on's full-screen page.
+package app
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"log"
+	"strings"
+	"time"
+
+	"github.com/HuskerMinion/techo5-pixel/internal/core"
+	"github.com/HuskerMinion/techo5-pixel/render"
+	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
+)
+
+// Names the add-on declares in addon.json.
+const (
+	EntityDisplay   = "display"    // switch: the display is up
+	EntityQuickText = "quick_text" // text: whatever is written shows as a message
+	CmdMessage      = "message"
+	CmdInfo         = "info"
+	CmdInfoClear    = "info_clear"
+	CmdMusic        = "music"
+	CmdDismiss      = "dismiss"
+
+	imageName   = "matrix"
+	maxInfoRows = 6
+	musicStale  = 15 * time.Minute // pushed music with no update for this long is no longer playing
+	opTimeout   = 5 * time.Second
+)
+
+// The drawing, as variables so tests use a fake.
+var (
+	frameFn   = render.Frame
+	panelFn   = render.Panel
+	iconsFn   = render.Icons
+	widthFn   = render.TextWidth
+	nowFn     = time.Now
+	jpegQuals = []int{80, 65, 50, 35}
+)
+
+// API is what the add-on uses of the daemon.
+type API interface {
+	SetScene(ctx context.Context, on string, root addonapi.Block) error
+	OpenScreen(ctx context.Context) error
+	CloseScreen(ctx context.Context) error
+	PutImage(ctx context.Context, name string, b []byte) (addonapi.ImageBudget, error)
+	SetEntity(ctx context.Context, id string, state any) error
+	ReplyCommand(ctx context.Context, call uint64, ok bool, text string) error
+	WeatherGet(ctx context.Context) (addonapi.Weather, error)
+	RadioStatus(ctx context.Context) (addonapi.RadioState, error)
+}
+
+type infoRow struct {
+	Icon, Text string
+	Color      color.RGBA
+}
+
+type pushedMusic struct {
+	Source, Title, Artist string
+	Progress              float64
+	Playing               bool
+	At                    time.Time
+}
+
+// App is the display's state.
+type App struct {
+	api API
+
+	set        core.Settings
+	loc        *time.Location
+	device24h  bool
+	matrix     render.Size
+	screen     image.Rectangle
+	weather    addonapi.Weather
+	radio      addonapi.RadioState
+	pushed     pushedMusic
+	rows       [maxInfoRows]infoRow
+	rot        core.Rotator
+	queue      core.Queue
+	visible    bool // the page is in view
+	forMessage bool // the page was opened for a message and closes when they are done
+	showingMsg bool
+	animStart  time.Time
+	dst        *image.RGBA
+	last       []uint8
+	lastSize   render.Size
+	buf        bytes.Buffer
+}
+
+// New makes the app from what the daemon said in hello.
+func New(api API, w addonapi.Welcome) (*App, error) {
+	if w.Device.Width <= 0 || w.Device.Height <= 0 {
+		return nil, fmt.Errorf("this device has no screen: the pixel display is for the Echo Shows")
+	}
+	mw, mh := core.MatrixFor(w.Device.Width, w.Device.Height)
+	a := &App{
+		api:    api,
+		set:    core.ParseSettings(w.Settings),
+		matrix: render.Size{W: mw, H: mh},
+		screen: image.Rect(0, 0, w.Device.Width, w.Device.Height),
+	}
+	a.applyLocale(w.Device.TimeZone, w.Device.Clock24, w.Device)
+	return a, nil
+}
+
+func (a *App) applyLocale(tz string, clock24 bool, d addonapi.Device) {
+	a.device24h = clock24
+	a.loc = time.Local
+	if tz != "" {
+		d.TimeZone = tz
+		if loc, err := d.Location(); err == nil {
+			a.loc = loc
+		}
+	}
+}
+
+// Init sets the page (a canvas with the picture as its background) and reads what the device knows.
+func (a *App) Init(ctx context.Context) error {
+	if err := a.api.SetScene(ctx, addonapi.OnPage, addonapi.Canvas(imageName, "")); err != nil {
+		return err
+	}
+	a.setDisplayEntity(ctx, false)
+	if w, err := a.api.WeatherGet(ctx); err == nil {
+		a.weather = w
+	}
+	if r, err := a.api.RadioStatus(ctx); err == nil {
+		a.radio = r
+	}
+	return nil
+}
+
+func (a *App) setDisplayEntity(ctx context.Context, on bool) {
+	if err := a.api.SetEntity(ctx, EntityDisplay, on); err != nil {
+		log.Printf("entity.set %s: %v", EntityDisplay, err)
+	}
+}
+
+func (a *App) has(name string) bool {
+	for _, n := range iconsFn() {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Event handles an event from the daemon that is not a screen event. It reports true on shutdown.
+func (a *App) Event(ctx context.Context, ev addonapi.Event, now time.Time) (stop bool) {
+	switch ev.Event {
+	case addonapi.EventShutdown:
+		return true
+	case addonapi.EventCommand:
+		var c addonapi.CommandEvent
+		if ev.Decode(&c) == nil {
+			a.command(ctx, c, now)
+		}
+	case addonapi.EventEntityCommand:
+		var c addonapi.EntityCommand
+		if ev.Decode(&c) == nil {
+			a.entity(ctx, c, now)
+		}
+	case addonapi.EventSettings:
+		var v addonapi.Values
+		if ev.Decode(&v) == nil {
+			a.set = core.ParseSettings(v.Values)
+		}
+	case addonapi.EventLocale:
+		var l addonapi.Locale
+		if ev.Decode(&l) == nil {
+			a.applyLocale(l.TimeZone, l.Clock24, addonapi.Device{})
+		}
+	case addonapi.EventWeather:
+		var w addonapi.Weather
+		if ev.Decode(&w) == nil {
+			a.weather = w
+		}
+	case addonapi.EventRadioState:
+		var r addonapi.RadioState
+		if ev.Decode(&r) == nil {
+			a.radio = r
+		}
+	}
+	return false
+}
+
+// Screen handles a screen event.
+func (a *App) Screen(ctx context.Context, ev addonapi.ScreenEvent, now time.Time) {
+	switch ev.Event {
+	case addonapi.EventScreenState:
+		if ev.State.On != addonapi.OnPage {
+			return
+		}
+		if ev.State.Shown == a.visible {
+			return
+		}
+		a.visible = ev.State.Shown
+		a.setDisplayEntity(ctx, a.visible)
+		if a.visible {
+			a.animStart, a.last = now, nil
+			a.rot.Restart(now)
+		} else {
+			// The owner left the page or a ring covered it: nothing is drawn, and messages wait no more.
+			a.forMessage, a.showingMsg = false, false
+			a.queue.Clear()
+		}
+	case addonapi.EventBack:
+		if err := a.api.CloseScreen(ctx); err != nil {
+			log.Printf("screen.close: %v", err)
+		}
+	}
+}
+
+func (a *App) entity(ctx context.Context, c addonapi.EntityCommand, now time.Time) {
+	switch c.ID {
+	case EntityDisplay:
+		on := core.ParseBool(c.State, false)
+		if on {
+			a.forMessage = false
+			if err := a.api.OpenScreen(ctx); err != nil {
+				log.Printf("screen.open: %v", err)
+				a.setDisplayEntity(ctx, a.visible)
+			}
+		} else {
+			a.forMessage = false
+			if err := a.api.CloseScreen(ctx); err != nil {
+				log.Printf("screen.close: %v", err)
+			}
+			a.setDisplayEntity(ctx, false)
+		}
+	case EntityQuickText:
+		text, _ := c.State.(string)
+		if strings.TrimSpace(text) != "" {
+			if err := a.push(ctx, core.Message{Text: text, Color: core.ParseColor("white", color.RGBA{})}, now); err != nil {
+				log.Printf("message: %v", err)
+			}
+		}
+		_ = a.api.SetEntity(ctx, EntityQuickText, "")
+	}
+}
+
+func (a *App) command(ctx context.Context, c addonapi.CommandEvent, now time.Time) {
+	var err error
+	text := "ok"
+	switch c.Command {
+	case CmdMessage:
+		var m core.Message
+		m, err = a.parseMessage(c.Args)
+		if err == nil {
+			err = a.push(ctx, m, now)
+		}
+	case CmdInfo:
+		err = a.setRow(c.Args)
+	case CmdInfoClear:
+		a.rows = [maxInfoRows]infoRow{}
+	case CmdMusic:
+		a.setMusic(c.Args, now)
+	case CmdDismiss:
+		a.queue.Dismiss()
+		a.showingMsg = false
+	default:
+		err = fmt.Errorf("no command %q", c.Command)
+	}
+	if err != nil {
+		text = err.Error()
+	}
+	if c.Call != 0 {
+		if rerr := a.api.ReplyCommand(ctx, c.Call, err == nil, text); rerr != nil {
+			log.Printf("command.reply: %v", rerr)
+		}
+	}
+}
+
+func str(args map[string]any, k string) string {
+	s, _ := args[k].(string)
+	return strings.TrimSpace(s)
+}
+
+func (a *App) parseMessage(args map[string]any) (core.Message, error) {
+	text := str(args, "text")
+	if text == "" {
+		return core.Message{}, fmt.Errorf("a message needs text")
+	}
+	m := core.Message{
+		Text:  text,
+		Icon:  core.IconIfKnown(str(args, "icon"), a.has),
+		Color: core.ParseColor(str(args, "color"), core.ParseColor("white", color.RGBA{})),
+		Flash: core.ParseBool(args["flash"], false),
+	}
+	if n, ok := core.ParseNumber(args["seconds"]); ok {
+		m.Duration = time.Duration(n * float64(time.Second))
+	}
+	if n, ok := core.ParseNumber(args["repeat"]); ok {
+		m.Repeat = int(n)
+	}
+	return m, nil
+}
+
+// push queues a message and brings the page up if it is not.
+func (a *App) push(ctx context.Context, m core.Message, now time.Time) error {
+	m = m.Normalize(a.set.MessageDur)
+	if err := a.queue.Push(m); err != nil {
+		return err
+	}
+	if !a.visible {
+		if err := a.api.OpenScreen(ctx); err != nil {
+			a.queue.Dismiss()
+			return fmt.Errorf("the screen could not be brought up: %w", err)
+		}
+		a.forMessage = true
+	}
+	return nil
+}
+
+func (a *App) setRow(args map[string]any) error {
+	n, ok := core.ParseNumber(args["row"])
+	if !ok || n < 1 || int(n) > maxInfoRows {
+		return fmt.Errorf("row is 1 to %d", maxInfoRows)
+	}
+	a.rows[int(n)-1] = infoRow{
+		Icon:  core.IconIfKnown(str(args, "icon"), a.has),
+		Text:  str(args, "text"),
+		Color: core.ParseColor(str(args, "color"), core.ParseColor("white", color.RGBA{})),
+	}
+	return nil
+}
+
+func (a *App) setMusic(args map[string]any, now time.Time) {
+	p := pushedMusic{
+		Source: str(args, "source"), Title: str(args, "title"), Artist: str(args, "artist"),
+		Progress: -1, Playing: core.ParseBool(args["playing"], true), At: now,
+	}
+	if n, ok := core.ParseNumber(args["progress"]); ok && n >= 0 {
+		p.Progress = min(n, 100) / 100
+	}
+	a.pushed = p
+}
+
+// music is what plays now: Home Assistant's push, while it is fresh, else this device's own radio.
+func (a *App) music(now time.Time) (render.Music, bool) {
+	if p := a.pushed; p.Playing && now.Sub(p.At) < musicStale {
+		return render.Music{Source: p.Source, Title: p.Title, Artist: p.Artist, Progress: p.Progress, Playing: true}, true
+	}
+	if a.radio.Playing {
+		return render.Music{Source: a.radio.Station, Title: a.radio.Title, Artist: a.radio.Artist, Progress: -1, Playing: true}, true
+	}
+	return render.Music{}, false
+}
+
+func (a *App) infoRows() []render.InfoRow {
+	var out []render.InfoRow
+	white := core.ParseColor("white", color.RGBA{})
+	if a.set.ShowWeather && a.weather.Available && a.weather.Current != nil {
+		w := a.weather.Current
+		txt := ""
+		if w.Temperature != nil {
+			txt = fmt.Sprintf("%.0f°%s", *w.Temperature, a.weather.Units)
+		}
+		if w.Humidity != nil {
+			txt += fmt.Sprintf(" %.0f%%", *w.Humidity)
+		}
+		if txt != "" {
+			out = append(out, render.InfoRow{Icon: core.WeatherIcon(w.Condition, a.has), Text: strings.TrimSpace(txt), Color: white})
+		}
+	}
+	for _, r := range a.rows {
+		if r.Text != "" {
+			out = append(out, render.InfoRow{Icon: r.Icon, Text: r.Text, Color: r.Color})
+		}
+	}
+	if n := a.matrix.H / 8; len(out) > n {
+		out = out[:n]
+	}
+	return out
+}
+
+func (a *App) clock(now time.Time) render.Clock {
+	c := render.Clock{Now: now, Use24h: a.set.Use24h(a.device24h)}
+	if a.set.ShowWeather && a.weather.Available && a.weather.Current != nil {
+		c.WeatherIcon = core.WeatherIcon(a.weather.Current.Condition, a.has)
+		if t := a.weather.Current.Temperature; t != nil {
+			c.Temp = fmt.Sprintf("%.0f°", *t)
+		}
+	}
+	return c
+}
+
+// room is how many LEDs wide a line of text may be before it scrolls: the icon takes 9 of them.
+func (a *App) room(icon string) int {
+	if icon != "" {
+		return a.matrix.W - 9
+	}
+	return a.matrix.W
+}
+
+// Step draws what is due at now, if the page is in view and the picture changed, and says how long to
+// wait before the next step. A zero wait means nothing needs drawing until the next event.
+func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
+	if !a.visible {
+		return 0
+	}
+	now = now.In(a.loc)
+	var (
+		scr      render.Screen
+		scroll   bool
+		flash    bool
+		t        time.Duration
+		deadline time.Time
+	)
+	if m, ok := a.queue.Current(now); ok {
+		a.showingMsg = true
+		scr = render.Message{Text: m.Text, Icon: m.Icon, Color: m.Color, Flash: m.Flash}
+		scroll = core.Scrolls(widthFn, a.room(m.Icon), m.Text)
+		flash = m.Flash
+		t = now.Sub(a.queue.Started())
+		deadline, _ = a.queue.Deadline()
+	} else {
+		if a.showingMsg {
+			a.showingMsg = false
+			a.rot.Restart(now)
+			if a.forMessage {
+				a.forMessage = false
+				if err := a.api.CloseScreen(ctx); err != nil {
+					log.Printf("screen.close: %v", err)
+				}
+				return 0
+			}
+		}
+		rows := a.infoRows()
+		mus, playing := a.music(now)
+		avail := core.Available(a.set, len(rows), playing)
+		cur := a.rot.Update(now, avail, a.set.Rotate)
+		t = now.Sub(a.animStart)
+		if len(avail) > 1 {
+			deadline = a.rot.Deadline(a.set.Rotate)
+		}
+		switch cur {
+		case core.Info:
+			scr = render.Info{Rows: rows}
+			for _, r := range rows {
+				scroll = scroll || core.Scrolls(widthFn, a.room(r.Icon), r.Text)
+			}
+		case core.Music:
+			scr = mus
+			scroll = core.Scrolls(widthFn, a.matrix.W, mus.Title, mus.Artist, mus.Source)
+		default:
+			scr = a.clock(now)
+		}
+	}
+	a.draw(ctx, scr, t)
+	wait := core.Interval(scroll, flash)
+	if wait >= time.Second {
+		// A still screen draws on the second, so the colon blinks with the clock.
+		wait = now.Truncate(time.Second).Add(time.Second).Sub(now)
+	}
+	if !deadline.IsZero() {
+		wait = min(wait, deadline.Sub(now))
+	}
+	return max(wait, 10*time.Millisecond)
+}
+
+func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration) {
+	m := frameFn(a.matrix, scr, t)
+	if m == nil {
+		return
+	}
+	if a.lastSize == a.matrix && bytes.Equal(a.last, m.Pix) {
+		return // unchanged: nothing is drawn or sent
+	}
+	if a.dst == nil || a.dst.Bounds() != a.screen {
+		a.dst = image.NewRGBA(a.screen)
+	}
+	draw.Draw(a.dst, a.dst.Bounds(), image.Black, image.Point{}, draw.Src)
+	panelFn(a.dst, m)
+	data, err := a.encode(a.dst)
+	if err != nil {
+		log.Printf("encode: %v", err)
+		return
+	}
+	pctx, cancel := context.WithTimeout(ctx, opTimeout)
+	defer cancel()
+	if _, err := a.api.PutImage(pctx, imageName, data); err != nil {
+		log.Printf("image.put: %v", err)
+		return
+	}
+	a.last = append(a.last[:0], m.Pix...)
+	a.lastSize = a.matrix
+}
+
+// encode is the screen-sized picture as a JPEG that fits one image.put: the best quality that does.
+func (a *App) encode(img *image.RGBA) ([]byte, error) {
+	var data []byte
+	for _, q := range jpegQuals {
+		a.buf.Reset()
+		if err := jpeg.Encode(&a.buf, img, &jpeg.Options{Quality: q}); err != nil {
+			return nil, err
+		}
+		data = a.buf.Bytes()
+		if len(data) <= addonapi.MaxImage {
+			break
+		}
+	}
+	return data, nil
+}

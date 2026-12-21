@@ -1,0 +1,306 @@
+package app
+
+import (
+	"context"
+	"image"
+	"testing"
+	"time"
+
+	"github.com/HuskerMinion/techo5-pixel/internal/core"
+	"github.com/HuskerMinion/techo5-pixel/render"
+	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
+)
+
+type fakeAPI struct {
+	puts     int
+	opens    int
+	closes   int
+	openErr  error
+	entities map[string]any
+	replies  []bool
+	weather  addonapi.Weather
+	radio    addonapi.RadioState
+}
+
+func (f *fakeAPI) SetScene(context.Context, string, addonapi.Block) error { return nil }
+func (f *fakeAPI) OpenScreen(context.Context) error                       { f.opens++; return f.openErr }
+func (f *fakeAPI) CloseScreen(context.Context) error                      { f.closes++; return nil }
+func (f *fakeAPI) PutImage(_ context.Context, _ string, b []byte) (addonapi.ImageBudget, error) {
+	f.puts++
+	return addonapi.ImageBudget{}, addonapi.ImageBytes(b)
+}
+func (f *fakeAPI) SetEntity(_ context.Context, id string, s any) error {
+	if f.entities == nil {
+		f.entities = map[string]any{}
+	}
+	f.entities[id] = s
+	return nil
+}
+func (f *fakeAPI) ReplyCommand(_ context.Context, _ uint64, ok bool, _ string) error {
+	f.replies = append(f.replies, ok)
+	return nil
+}
+func (f *fakeAPI) WeatherGet(context.Context) (addonapi.Weather, error) { return f.weather, nil }
+func (f *fakeAPI) RadioStatus(context.Context) (addonapi.RadioState, error) {
+	return f.radio, nil
+}
+
+var t0 = time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+
+// fakeRender records the screens drawn and draws a matrix that changes with the clock's second only.
+func fakeRender(t *testing.T) *[]render.Screen {
+	var seen []render.Screen
+	oldF, oldP, oldI, oldW := frameFn, panelFn, iconsFn, widthFn
+	t.Cleanup(func() { frameFn, panelFn, iconsFn, widthFn = oldF, oldP, oldI, oldW })
+	frameFn = func(size render.Size, s render.Screen, d time.Duration) *image.RGBA {
+		seen = append(seen, s)
+		m := image.NewRGBA(image.Rect(0, 0, size.W, size.H))
+		if c, ok := s.(render.Clock); ok {
+			m.Pix[0] = uint8(c.Now.Second())
+		}
+		return m
+	}
+	panelFn = func(dst, m *image.RGBA) { dst.Pix[0] = m.Pix[0] }
+	iconsFn = func() []string { return []string{"sun", "cloud", "bell", "rain"} }
+	widthFn = func(s string) int { return 6 * len(s) }
+	return &seen
+}
+
+func newApp(t *testing.T, w, h int) (*App, *fakeAPI) {
+	f := &fakeAPI{}
+	a, err := New(f, addonapi.Welcome{Device: addonapi.Device{Width: w, Height: h, TimeZone: "UTC"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, f
+}
+
+func shown(a *App, now time.Time) {
+	a.Screen(context.Background(), addonapi.ScreenEvent{Event: addonapi.EventScreenState, State: addonapi.ScreenStateEvent{On: addonapi.OnPage, Shown: true}}, now)
+}
+
+func cmd(a *App, c string, args map[string]any, now time.Time) {
+	a.command(context.Background(), addonapi.CommandEvent{Call: 1, Command: c, Args: args}, now)
+}
+
+func TestSizeChoice(t *testing.T) {
+	a, _ := newApp(t, 960, 480)
+	if a.matrix != render.Show5 {
+		t.Fatal(a.matrix)
+	}
+	a, _ = newApp(t, 1280, 800)
+	if a.matrix != render.Show8 {
+		t.Fatal(a.matrix)
+	}
+	if _, err := New(&fakeAPI{}, addonapi.Welcome{}); err == nil {
+		t.Fatal("a Dot has no screen")
+	}
+}
+
+func TestStillClockDrawsOncePerSecondAndNeverUnchanged(t *testing.T) {
+	fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	ctx := context.Background()
+	if w := a.Step(ctx, t0); w != 0 || f.puts != 0 {
+		t.Fatal("nothing is drawn while the page is out of view")
+	}
+	shown(a, t0)
+	if f.entities[EntityDisplay] != true {
+		t.Fatal("the switch follows the page")
+	}
+	wait := a.Step(ctx, t0.Add(100*time.Millisecond))
+	if f.puts != 1 || wait != 900*time.Millisecond {
+		t.Fatalf("puts %d wait %v: still screens wait for the next second", f.puts, wait)
+	}
+	a.Step(ctx, t0.Add(500*time.Millisecond)) // same second: same matrix
+	if f.puts != 1 {
+		t.Fatal("an unchanged frame was sent again")
+	}
+	a.Step(ctx, t0.Add(1100*time.Millisecond))
+	if f.puts != 2 {
+		t.Fatal("a new second draws")
+	}
+}
+
+func TestMessageFlowQueueScrollFlashAndResume(t *testing.T) {
+	seen := fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	ctx := context.Background()
+	// A message with the page closed brings it up.
+	cmd(a, CmdMessage, map[string]any{"text": "Front door", "icon": "bell", "color": "red", "flash": true, "seconds": 4.0, "repeat": 2.0}, t0)
+	if f.opens != 1 || !a.forMessage || a.queue.Len() != 1 {
+		t.Fatalf("opens %d forMessage %v len %d", f.opens, a.forMessage, a.queue.Len())
+	}
+	shown(a, t0)
+	if w := a.Step(ctx, t0); w != core.AnimEvery {
+		t.Fatalf("a flashing border runs at animation speed, got %v", w)
+	}
+	if m, ok := (*seen)[len(*seen)-1].(render.Message); !ok || m.Text != "Front door" || m.Icon != "bell" || !m.Flash || m.Color.R != 255 {
+		t.Fatalf("drawn: %#v", (*seen)[len(*seen)-1])
+	}
+	// Two showings of 4 s, then the rotation resumes and the page closes (it was opened for the message).
+	a.Step(ctx, t0.Add(5*time.Second))
+	if _, ok := (*seen)[len(*seen)-1].(render.Message); !ok || f.closes != 0 {
+		t.Fatal("second showing")
+	}
+	a.Step(ctx, t0.Add(8*time.Second))
+	if f.closes != 1 {
+		t.Fatal("page opened for a message closes after it")
+	}
+}
+
+func TestMessageKeepsPageOpenWhenAlreadyUp(t *testing.T) {
+	seen := fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	ctx := context.Background()
+	shown(a, t0)
+	cmd(a, CmdMessage, map[string]any{"text": "A long message that scrolls across"}, t0)
+	if f.opens != 0 {
+		t.Fatal("already up")
+	}
+	if w := a.Step(ctx, t0); w != core.AnimEvery {
+		t.Fatalf("scrolling text animates: %v", w)
+	}
+	a.Step(ctx, t0.Add(11*time.Second)) // default 10 s over
+	if _, ok := (*seen)[len(*seen)-1].(render.Clock); !ok || f.closes != 0 {
+		t.Fatalf("clock resumes, page stays: %#v closes %d", (*seen)[len(*seen)-1], f.closes)
+	}
+	// A short message does not animate.
+	cmd(a, CmdMessage, map[string]any{"text": "hi"}, t0.Add(12*time.Second))
+	if w := a.Step(ctx, t0.Add(12*time.Second)); w == core.AnimEvery {
+		t.Fatal("short still message at animation speed")
+	}
+}
+
+func TestQueueCapDismissAndRefusal(t *testing.T) {
+	fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	shown(a, t0)
+	for i := 0; i < 10; i++ {
+		cmd(a, CmdMessage, map[string]any{"text": "m"}, t0)
+	}
+	cmd(a, CmdMessage, map[string]any{"text": "eleventh"}, t0)
+	if a.queue.Len() != 10 || f.replies[len(f.replies)-1] {
+		t.Fatalf("cap: len %d replies %v", a.queue.Len(), f.replies)
+	}
+	cmd(a, CmdDismiss, nil, t0)
+	if a.queue.Len() != 9 {
+		t.Fatal("dismiss")
+	}
+	cmd(a, CmdMessage, map[string]any{}, t0)
+	if f.replies[len(f.replies)-1] {
+		t.Fatal("a message needs text")
+	}
+	// The screen cannot be brought up: the message is dropped and HA is told.
+	a2, f2 := newApp(t, 960, 480)
+	f2.openErr = addonapi.Errorf(addonapi.CodeBusy, "nobody asked")
+	cmd(a2, CmdMessage, map[string]any{"text": "x"}, t0)
+	if a2.queue.Len() != 0 || f2.replies[0] {
+		t.Fatal("message kept though the screen would not open")
+	}
+}
+
+func TestMusicOnlyWhilePlayingAndFromRadioOrPush(t *testing.T) {
+	a, _ := newApp(t, 960, 480)
+	fakeRender(t)
+	if _, ok := a.music(t0); ok {
+		t.Fatal("nothing plays")
+	}
+	a.radio = addonapi.RadioState{Playing: true, Station: "KXYZ", Title: "Song", Artist: "Band"}
+	if m, ok := a.music(t0); !ok || m.Title != "Song" || m.Progress >= 0 {
+		t.Fatalf("radio: %+v", m)
+	}
+	cmd(a, CmdMusic, map[string]any{"source": "Plex", "title": "T", "artist": "A", "progress": 50.0}, t0)
+	if m, _ := a.music(t0); m.Source != "Plex" || m.Progress != 0.5 {
+		t.Fatalf("push wins: %+v", m)
+	}
+	if m, _ := a.music(t0.Add(musicStale + time.Second)); m.Source != "KXYZ" {
+		t.Fatal("a stale push falls back to the radio")
+	}
+	cmd(a, CmdMusic, map[string]any{"playing": false}, t0)
+	a.radio.Playing = false
+	if _, ok := a.music(t0); ok {
+		t.Fatal("stopped")
+	}
+}
+
+func TestInfoRowsWeatherIconAndCap(t *testing.T) {
+	fakeRender(t)
+	a, _ := newApp(t, 960, 480)
+	temp, hum := 71.6, 40.0
+	a.weather = addonapi.Weather{Available: true, Units: "F", Current: &addonapi.WeatherCurrent{Condition: "rainy", Temperature: &temp, Humidity: &hum}}
+	c := a.clock(t0)
+	if c.WeatherIcon != "rain" || c.Temp != "72°" {
+		t.Fatalf("%+v", c)
+	}
+	for i := 1; i <= 6; i++ {
+		cmd(a, CmdInfo, map[string]any{"row": float64(i), "text": "21.5°C", "icon": "bell"}, t0)
+	}
+	rows := a.infoRows()
+	if len(rows) != 4 || rows[0].Icon != "rain" {
+		t.Fatalf("Show 5 shows 4 rows, weather first: %+v", rows)
+	}
+	b, _ := newApp(t, 1280, 800)
+	b.rows = a.rows
+	if len(b.infoRows()) != 5 {
+		t.Fatal("Show 8 shows 5 rows")
+	}
+	cmd(a, CmdInfoClear, nil, t0)
+	cmd(a, CmdInfo, map[string]any{"row": 9.0, "text": "x"}, t0)
+	if len(a.infoRows()) != 1 {
+		t.Fatal("clear and bad row")
+	}
+}
+
+func TestDisplaySwitchAndPageLeft(t *testing.T) {
+	fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	ctx := context.Background()
+	a.entity(ctx, addonapi.EntityCommand{ID: EntityDisplay, State: true}, t0)
+	if f.opens != 1 {
+		t.Fatal("switch on opens the page")
+	}
+	shown(a, t0)
+	cmd(a, CmdMessage, map[string]any{"text": "x"}, t0)
+	a.entity(ctx, addonapi.EntityCommand{ID: EntityDisplay, State: false}, t0)
+	if f.closes != 1 || f.entities[EntityDisplay] != false {
+		t.Fatal("switch off releases the screen")
+	}
+	a.Screen(ctx, addonapi.ScreenEvent{Event: addonapi.EventScreenState, State: addonapi.ScreenStateEvent{On: addonapi.OnPage}}, t0)
+	if a.visible || a.queue.Len() != 0 || a.Step(ctx, t0) != 0 {
+		t.Fatal("left the page: nothing drawn, messages dropped")
+	}
+	a.entity(ctx, addonapi.EntityCommand{ID: EntityQuickText, State: "Hello"}, t0)
+	if f.opens != 2 || a.queue.Len() != 1 || f.entities[EntityQuickText] != "" {
+		t.Fatal("quick text is a message")
+	}
+}
+
+func TestRotationDrawsInfoAfterRotateSeconds(t *testing.T) {
+	seen := fakeRender(t)
+	a, _ := newApp(t, 960, 480)
+	ctx := context.Background()
+	cmd(a, CmdInfo, map[string]any{"row": 1.0, "text": "21°C"}, t0)
+	shown(a, t0)
+	a.Step(ctx, t0)
+	if _, ok := (*seen)[len(*seen)-1].(render.Clock); !ok {
+		t.Fatal("clock first")
+	}
+	wait := a.Step(ctx, t0.Add(9500*time.Millisecond))
+	if wait > 500*time.Millisecond {
+		t.Fatalf("wakes for the rotation: %v", wait)
+	}
+	a.Step(ctx, t0.Add(10*time.Second))
+	if _, ok := (*seen)[len(*seen)-1].(render.Info); !ok {
+		t.Fatal("info after 10 s")
+	}
+}
+
+func TestSettingsEventChangesRotation(t *testing.T) {
+	a, _ := newApp(t, 960, 480)
+	ev := addonapi.Event{Event: addonapi.EventSettings, Data: []byte(`{"values":{"rotate_seconds":20,"clock_format":"24"}}`)}
+	a.Event(context.Background(), ev, t0)
+	if a.set.Rotate != 20*time.Second || !a.set.Use24h(false) {
+		t.Fatalf("%+v", a.set)
+	}
+}

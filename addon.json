@@ -1,0 +1,47 @@
+{
+  "id": "techo5-pixel",
+  "version": "0.1.0",
+  "command": ["techo5-pixel"],
+  "ports": [],
+  "root": false,
+  "memory_mb": 24,
+  "api": 1,
+  "looks": true,
+  "capabilities": ["entities", "commands", "settings", "screen", "screen.full", "weather.read", "radio.control"],
+  "commands": [
+    {"name": "message", "args": {
+      "text": {"type": "string", "max": 200, "required": true},
+      "icon": {"type": "string", "max": 32},
+      "color": {"type": "string", "max": 16},
+      "flash": {"type": "bool"},
+      "seconds": {"type": "number"},
+      "repeat": {"type": "number"}}},
+    {"name": "info", "args": {
+      "row": {"type": "number", "required": true},
+      "text": {"type": "string", "max": 64},
+      "icon": {"type": "string", "max": 32},
+      "color": {"type": "string", "max": 16}}},
+    {"name": "info_clear"},
+    {"name": "music", "args": {
+      "source": {"type": "string", "max": 64},
+      "title": {"type": "string", "max": 128},
+      "artist": {"type": "string", "max": 128},
+      "progress": {"type": "number"},
+      "playing": {"type": "bool"}}},
+    {"name": "dismiss"}
+  ],
+  "settings": {
+    "fields": [
+      {"key": "rotate_seconds", "label": "Seconds per screen", "type": "number", "min": 3, "max": 120, "step": 1},
+      {"key": "message_seconds", "label": "Seconds per message", "type": "number", "min": 1, "max": 600, "step": 1},
+      {"key": "clock_format", "label": "Clock", "type": "select", "options": ["auto", "12", "24"]},
+      {"key": "show_weather", "label": "Weather on the clock", "type": "bool"},
+      {"key": "show_info", "label": "Information screen", "type": "bool"},
+      {"key": "show_music", "label": "Music screen", "type": "bool"}
+    ]
+  },
+  "entities": [
+    {"domain": "switch", "id": "display", "name": "Display", "icon": "mdi:led-strip-variant"},
+    {"domain": "text", "id": "quick_text", "name": "Message", "icon": "mdi:message-text", "max": 200}
+  ]
+}

@@ -1,0 +1,164 @@
+// Package core is the logic of the pixel display that needs neither the add-on API nor the renderer:
+// the settings, the rotation, the message queue, the weather icons and the frame rate. It is tested on
+// its own.
+package core
+
+import (
+	"image/color"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Setting keys, as addon.json declares them.
+const (
+	KeyRotate      = "rotate_seconds"
+	KeyClock       = "clock_format"
+	KeyShowWeather = "show_weather"
+	KeyShowInfo    = "show_info"
+	KeyShowMusic   = "show_music"
+	KeyMessageSecs = "message_seconds"
+)
+
+// Limits and defaults.
+const (
+	DefaultRotate  = 10 * time.Second
+	MinRotate      = 3 * time.Second
+	MaxRotate      = 120 * time.Second
+	DefaultMessage = 10 * time.Second
+	MinMessage     = time.Second
+	MaxMessage     = 10 * time.Minute
+	MaxRepeat      = 20
+)
+
+// Clock formats.
+const (
+	ClockAuto = "auto" // the device's own 12 or 24 hour setting
+	Clock12   = "12"
+	Clock24   = "24"
+)
+
+// Settings are the owner's settings, parsed and held to their limits.
+type Settings struct {
+	Rotate      time.Duration
+	Clock       string
+	ShowWeather bool
+	ShowInfo    bool
+	ShowMusic   bool
+	MessageDur  time.Duration
+}
+
+// DefaultSettings is what an add-on with no saved settings runs on.
+func DefaultSettings() Settings {
+	return Settings{Rotate: DefaultRotate, Clock: ClockAuto, ShowWeather: true, ShowInfo: true, ShowMusic: true, MessageDur: DefaultMessage}
+}
+
+// ParseSettings reads the values the daemon sends (numbers as float64, booleans, strings) and holds
+// each to its limits; a missing or unreadable value keeps its default.
+func ParseSettings(v map[string]any) Settings {
+	s := DefaultSettings()
+	if n, ok := number(v[KeyRotate]); ok {
+		s.Rotate = clampDur(time.Duration(n*float64(time.Second)), MinRotate, MaxRotate)
+	}
+	if n, ok := number(v[KeyMessageSecs]); ok {
+		s.MessageDur = clampDur(time.Duration(n*float64(time.Second)), MinMessage, MaxMessage)
+	}
+	if str, ok := v[KeyClock].(string); ok {
+		switch strings.TrimSpace(str) {
+		case Clock12, "12h":
+			s.Clock = Clock12
+		case Clock24, "24h":
+			s.Clock = Clock24
+		case ClockAuto, "":
+			s.Clock = ClockAuto
+		}
+	}
+	if b, ok := boolean(v[KeyShowWeather]); ok {
+		s.ShowWeather = b
+	}
+	if b, ok := boolean(v[KeyShowInfo]); ok {
+		s.ShowInfo = b
+	}
+	if b, ok := boolean(v[KeyShowMusic]); ok {
+		s.ShowMusic = b
+	}
+	return s
+}
+
+// Use24h is whether the clock shows 24 hours, given the device's own setting.
+func (s Settings) Use24h(device bool) bool {
+	switch s.Clock {
+	case Clock12:
+		return false
+	case Clock24:
+		return true
+	}
+	return device
+}
+
+func clampDur(d, lo, hi time.Duration) time.Duration { return min(max(d, lo), hi) }
+
+func number(v any) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, x == x
+	case int:
+		return float64(x), true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f, err == nil && f == f
+	}
+	return 0, false
+}
+
+func boolean(v any) (bool, bool) {
+	switch x := v.(type) {
+	case bool:
+		return x, true
+	case string:
+		b, err := strconv.ParseBool(strings.TrimSpace(x))
+		return b, err == nil
+	}
+	return false, false
+}
+
+var colorNames = map[string]color.RGBA{
+	"white":  {255, 255, 255, 255},
+	"red":    {255, 40, 40, 255},
+	"green":  {40, 220, 60, 255},
+	"blue":   {60, 100, 255, 255},
+	"yellow": {255, 210, 0, 255},
+	"orange": {255, 130, 0, 255},
+	"purple": {170, 70, 255, 255},
+	"pink":   {255, 90, 180, 255},
+	"cyan":   {0, 220, 230, 255},
+}
+
+// ParseColor reads a color name (red, green, blue, yellow, orange, white, purple, pink, cyan) or
+// #rrggbb; anything else, or empty, is def.
+func ParseColor(s string, def color.RGBA) color.RGBA {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if c, ok := colorNames[s]; ok {
+		return c
+	}
+	if len(s) == 7 && s[0] == '#' {
+		if n, err := strconv.ParseUint(s[1:], 16, 32); err == nil {
+			return color.RGBA{uint8(n >> 16), uint8(n >> 8), uint8(n), 255}
+		}
+	}
+	return def
+}
+
+// ParseBool reads a command argument that may be a bool, a number or text.
+func ParseBool(v any, def bool) bool {
+	if b, ok := boolean(v); ok {
+		return b
+	}
+	if n, ok := number(v); ok {
+		return n != 0
+	}
+	return def
+}
+
+// ParseNumber reads a command argument that may be a number or text.
+func ParseNumber(v any) (float64, bool) { return number(v) }
