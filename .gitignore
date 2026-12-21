@@ -2,3 +2,4 @@ techo5-pixel
 techo5-pixel-*
 *.png
 bin/
+!docs/*.png

@@ -124,5 +124,3 @@ var (
 	font7 = parseFont(7, glyphs7)
 	font5 = parseFont(5, glyphs5)
 )
-
-func textWidth(text string) int { return font7.width(text) }

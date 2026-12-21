@@ -39,7 +39,7 @@ var (
 	frameFn   = render.Frame
 	panelFn   = render.Panel
 	iconsFn   = render.Icons
-	widthFn   = render.TextWidth
+	scrollsFn = render.Scrolls
 	nowFn     = time.Now
 	jpegQuals = []int{80, 65, 50, 35}
 	// moveQuals are for a picture the next frame replaces at once: a smaller one is quicker to make,
@@ -404,6 +404,9 @@ func (a *App) setMusic(args map[string]any, now time.Time) {
 		Source: str(args, "source"), Title: str(args, "title"), Artist: str(args, "artist"),
 		Progress: -1, Playing: core.ParseBool(args["playing"], true), At: now,
 	}
+	if p.Source == "" && p.Title == "" && p.Artist == "" {
+		p.Playing = false // nothing to show: no empty music screen
+	}
 	if n, ok := core.ParseNumber(args["progress"]); ok && n >= 0 {
 		p.Progress = min(n, 100) / 100
 	}
@@ -456,14 +459,6 @@ func (a *App) clock(now time.Time) render.Clock {
 	return c
 }
 
-// room is how many LEDs wide a line of text may be before it scrolls: the icon takes 9 of them.
-func (a *App) room(icon string) int {
-	if icon != "" {
-		return a.matrix.W - 9
-	}
-	return a.matrix.W
-}
-
 // Step draws what is due at now, if the page is in view and the picture changed, and says how long to
 // wait before the next step. A zero wait means nothing needs drawing until the next event.
 func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
@@ -473,7 +468,6 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	now = now.In(a.loc)
 	var (
 		scr      render.Screen
-		scroll   bool
 		flash    bool
 		t        time.Duration
 		deadline time.Time
@@ -482,7 +476,6 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 		a.showingMsg = true
 		a.nextShown = false
 		scr = render.Message{Text: m.Text, Icon: m.Icon, Color: m.Color, Flash: m.Flash}
-		scroll = core.Scrolls(widthFn, a.room(m.Icon), m.Text)
 		flash = m.Flash
 		t = now.Sub(a.queue.Started())
 		deadline, _ = a.queue.Deadline()
@@ -511,16 +504,13 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 		switch cur {
 		case core.Info:
 			scr = render.Info{Rows: rows}
-			for _, r := range rows {
-				scroll = scroll || core.Scrolls(widthFn, a.room(r.Icon), r.Text)
-			}
 		case core.Music:
 			scr = mus
-			scroll = core.Scrolls(widthFn, a.matrix.W, mus.Title, mus.Artist, mus.Source)
 		default:
 			scr = a.clock(now)
 		}
 	}
+	scroll := scrollsFn(a.matrix, scr)
 	a.draw(ctx, scr, t, scroll || flash)
 	wait := core.Interval(scroll, flash)
 	if wait >= time.Second {

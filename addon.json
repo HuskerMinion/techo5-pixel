@@ -1,6 +1,6 @@
 {
   "id": "techo5-pixel",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "command": ["techo5-pixel"],
   "ports": [],
   "root": false,
@@ -23,11 +23,11 @@
       "color": {"type": "string", "max": 16}}},
     {"name": "info_clear"},
     {"name": "music", "args": {
+      "playing": {"type": "bool", "required": true},
       "source": {"type": "string", "max": 64},
       "title": {"type": "string", "max": 128},
       "artist": {"type": "string", "max": 128},
-      "progress": {"type": "number"},
-      "playing": {"type": "bool"}}},
+      "progress": {"type": "number"}}},
     {"name": "dismiss"}
   ],
   "settings": {

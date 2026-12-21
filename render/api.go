@@ -69,5 +69,5 @@ func Panel(dst *image.RGBA, matrix *image.RGBA) { panel(dst, matrix) }
 // Icons is the names of the built-in 8x8 icons.
 func Icons() []string { return icons() }
 
-// TextWidth is how many LEDs wide text is in the 5x7 font, for the add-on to know when it scrolls.
-func TextWidth(text string) int { return textWidth(text) }
+// Scrolls is whether s has text that moves on a matrix of size, so it needs more than a frame a second.
+func Scrolls(size Size, s Screen) bool { return scrolls(size, s) }

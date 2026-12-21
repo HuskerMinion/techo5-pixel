@@ -38,6 +38,28 @@ func frame(size Size, s Screen, t time.Duration) *image.RGBA {
 	return img
 }
 
+// scrolls answers from the same boxes the drawing uses. The clock never moves, and the information
+// screen cuts its text.
+func scrolls(size Size, s Screen) bool {
+	switch v := s.(type) {
+	case Music:
+		_, _, line := musicLines(v)
+		return font7.width(line) > size.W
+	case Message:
+		x0, x1 := messageBox(size.W, v.Icon)
+		return font7.width(v.Text) > x1-x0
+	}
+	return false
+}
+
+// messageBox is the columns a message's text has, on a matrix w wide.
+func messageBox(w int, icon string) (x0, x1 int) {
+	if icon != "" {
+		return 13, w - 3
+	}
+	return 3, w - 3
+}
+
 func hline(img *image.RGBA, x0, x1, y int, c color.RGBA) {
 	for x := x0; x <= x1; x++ {
 		img.SetRGBA(x, y, c)
@@ -212,12 +234,11 @@ func drawMessage(img *image.RGBA, m Message, t time.Duration) {
 	if rb {
 		col = func(i int) color.RGBA { return rainbow[i%len(rainbow)] }
 	}
-	x0 := 3
 	if m.Icon != "" {
 		drawIcon(img, m.Icon, 3, (H-8)/2, 1)
-		x0 = 13
 	}
-	scrollTextFn(img, font7, m.Text, x0, W-3, (H-7)/2, col, t, true)
+	x0, x1 := messageBox(W, m.Icon)
+	scrollTextFn(img, font7, m.Text, x0, x1, (H-7)/2, col, t, true)
 	if m.Flash && (t/(400*time.Millisecond))%2 == 0 { // two frames on, two off
 		hline(img, 0, W-1, 0, c)
 		hline(img, 0, W-1, H-1, c)

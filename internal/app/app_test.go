@@ -50,8 +50,8 @@ var t0 = time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 // fakeRender records the screens drawn and draws a matrix that changes with the clock's second only.
 func fakeRender(t *testing.T) *[]render.Screen {
 	var seen []render.Screen
-	oldF, oldP, oldI, oldW := frameFn, panelFn, iconsFn, widthFn
-	t.Cleanup(func() { frameFn, panelFn, iconsFn, widthFn = oldF, oldP, oldI, oldW })
+	oldF, oldP, oldI := frameFn, panelFn, iconsFn
+	t.Cleanup(func() { frameFn, panelFn, iconsFn = oldF, oldP, oldI })
 	frameFn = func(size render.Size, s render.Screen, d time.Duration) *image.RGBA {
 		seen = append(seen, s)
 		m := image.NewRGBA(image.Rect(0, 0, size.W, size.H))
@@ -62,7 +62,6 @@ func fakeRender(t *testing.T) *[]render.Screen {
 	}
 	panelFn = func(dst, m *image.RGBA) { dst.Pix[0] = m.Pix[0] }
 	iconsFn = func() []string { return []string{"sun", "cloud", "bell", "rain"} }
-	widthFn = func(s string) int { return 6 * len(s) }
 	return &seen
 }
 
@@ -221,6 +220,10 @@ func TestMusicOnlyWhilePlayingAndFromRadioOrPush(t *testing.T) {
 	a.radio.Playing = false
 	if _, ok := a.music(t0); ok {
 		t.Fatal("stopped")
+	}
+	cmd(a, CmdMusic, map[string]any{"playing": true}, t0)
+	if _, ok := a.music(t0); ok {
+		t.Fatal("music with nothing to show is an empty screen")
 	}
 }
 

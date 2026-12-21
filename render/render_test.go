@@ -1,8 +1,10 @@
 package render
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"strings"
 	"testing"
 	"time"
 )
@@ -89,12 +91,37 @@ func TestTextWidthMatchesDrawn(t *testing.T) {
 				}
 			}
 		}
-		if got := TextWidth(s); got != maxX+1 {
-			t.Errorf("%q: TextWidth %d, drawn %d", s, got, maxX+1)
+		if got := font7.width(s); got != maxX+1 {
+			t.Errorf("%q: width %d, drawn %d", s, got, maxX+1)
 		}
 	}
-	if TextWidth("") != 0 {
+	if font7.width("") != 0 {
 		t.Error("empty text has width")
+	}
+}
+
+// Scrolls says what the drawing does: a picture that moves is one that needs the faster frames.
+func TestScrollsAgreesWithTheDrawing(t *testing.T) {
+	for _, size := range []Size{Show5, Show8} {
+		for n := 1; n <= 24; n++ {
+			text := strings.Repeat("A", n)
+			for name, s := range map[string]Screen{
+				"message":        Message{Text: text},
+				"icon message":   Message{Text: text, Icon: "bell"},
+				"title":          Music{Source: "KXYZ 90.3 FM", Title: text},
+				"artist + title": Music{Source: "KXYZ", Title: text, Artist: text},
+				"long source":    Music{Source: text + " " + text, Title: "A"},
+				"info":           Info{Rows: []InfoRow{{Text: text}, {Icon: "sun", Text: text}}},
+			} {
+				first, moves := Frame(size, s, 0), false
+				for ms := 200; ms <= 2000; ms += 200 {
+					moves = moves || !bytes.Equal(first.Pix, Frame(size, s, time.Duration(ms)*time.Millisecond).Pix)
+				}
+				if got := Scrolls(size, s); got != moves {
+					t.Errorf("%v %s of %d: Scrolls %v, the drawing moves %v", size, name, n, got, moves)
+				}
+			}
+		}
 	}
 }
 

@@ -1,80 +1,74 @@
 # Pixel display for TECHO5
 
-Turns the screen of an Echo Show into a small LED matrix, like an AWTRIX or LaMetric clock. It shows a
-pixel clock with the weather, a few information rows, what is playing, and messages you send from Home
-Assistant. It runs on the Echo Show 5 (1st and 2nd gen, a 64 by 32 matrix) and the Echo Show 8 (a 64 by
-40 matrix). The Dots have no screen, so there is no Dot version.
+This add-on turns an Echo Show into a small LED matrix, like an AWTRIX or LaMetric clock. It shows the
+time and weather, a few values from Home Assistant, what is playing, and messages you send to it.
 
-Idea: udomichel ([#1129](https://github.com/HuskerMinion/techo5/issues/1129)).
+![The clock screen](docs/clock-show5.png)
+
+It runs on the Echo Show 5 as 64 by 32 LEDs, and on the Echo Show 8 as 64 by 40. The Echo Dots have no
+screen, so they can't use it.
+
+The idea came from udomichel in [#1129](https://github.com/HuskerMinion/techo5/issues/1129).
 
 ## Install
 
-Install **Pixel display** (`techo5-pixel`) from the add-on catalog on the device's setup page.
+You need TECHO5 v1.6.86 or newer.
 
-Open it from the **Add-ons** tab of the drawer, or turn on its Home Assistant switch. Swipe down from the
-top or tap the × to go back to TECHO5's own screens. The add-on never holds the screen: it shows only
-while you or an automation of yours brought it up, and it lets go when you leave.
+1. Open the device's setup page and go to the add-on catalog.
+2. Install **Pixel display**.
+3. On the device, open the drawer, tap **Add-ons**, then tap **Pixel display**.
+
+Swipe down from the top or tap the × to go back to TECHO5.
 
 ## Screens
 
-The display goes through its screens, each for the time in the settings.
+The display moves through its screens on its own. Tap the arrow at the right edge to go to the next one,
+or swipe left and right.
 
-- Clock: the time, the date and the weather from the device's own forecast.
-- Information: the weather, then the rows you send (see below). Left out while there are no rows.
-- Music: the station, title and artist. Left out unless something plays.
+| Screen | What it shows |
+| --- | --- |
+| Clock | The time, the date and the weather |
+| Information | The weather, then the values you send |
+| Music | The station, title and artist, while something plays |
 
-Music comes from this device's radio. To show something else, an automation sends it (see below).
+The weather is the device's own forecast. Music comes from the device's own radio, or from Home Assistant
+if you send it.
 
-A message from Home Assistant takes the whole display, then the screens carry on where they were. If the
-display was closed, it opens for the message and closes again after it.
+![The information screen](docs/info-show5.png)
 
-## Settings
+## Send a message
 
-| Setting | Default | Notes |
-| --- | --- | --- |
-| Seconds per screen | 10 | 3 to 120 |
-| Seconds per message | 10 | 1 to 600, when a message gives no time |
-| Clock | auto | auto follows the device, or 12 or 24 hours |
-| Weather on the clock | on | |
-| Information screen | on | |
-| Music screen | on | |
+The quickest way is the **Message** text entity in Home Assistant. Write something in it and it shows on
+the display. If the display was closed, it opens for the message and closes again after it.
 
-## Home Assistant
-
-Entities, named as TECHO5 names add-on entities:
-
-- `switch.<device>_addon_techo5_pixel_display`: on brings the display up, off puts it away. It follows
-  the screen, so it is also off when you leave the display by hand.
-- `text.<device>_addon_techo5_pixel_quick_text`: write words and they show as a message.
-- `button.<device>_addon_techo5_pixel_dismiss`: ends the message on the screen.
-- `button.<device>_addon_techo5_pixel_info_clear`: empties the information rows.
-
-For more, call the add-on's commands with `esphome.<device>_addon_command`. Send a message:
+For an icon, a color or a flashing border, use the action. Replace `kitchen` with your device's name:
 
 ```yaml
 action: esphome.kitchen_addon_command
 data:
   addon: techo5-pixel
   command: message
-  args: '{"text": "Front door", "icon": "bell", "color": "orange", "flash": true, "seconds": 8, "repeat": 2}'
+  args: '{"text": "Washer done", "icon": "washer", "color": "orange", "flash": true}'
 ```
 
-| Command | Arguments |
+![A message](docs/message-show5.png)
+
+| Argument | What it does |
 | --- | --- |
-| `message` | `text` (needed), `icon`, `color`, `flash`, `seconds`, `repeat` |
-| `info` | `row` (1 to 6, needed), `text`, `icon`, `color`; empty `text` clears the row |
-| `info_clear` | none |
-| `music` | `source`, `title`, `artist`, `progress` (0 to 100), `playing` |
-| `dismiss` | none |
+| `text` | The words. This one is required. |
+| `icon` | One of the icons below |
+| `color` | red, green, blue, yellow, orange, white, purple, pink, cyan or `#rrggbb` |
+| `flash` | `true` for a flashing border |
+| `seconds` | How long it shows, 1 to 600 |
+| `repeat` | How many times it shows, up to 20 |
 
-A message shows for `seconds` (the setting if you give none), `repeat` times in a row (once if you give
-none). Up to 10 wait their turn; an eleventh is refused and the action says so. `color` is a name (red,
-green, blue, yellow, orange, white, purple, pink, cyan) or `#rrggbb`. `icon` is a built-in icon name;
-an unknown name shows no icon. The Show 5 fits 4 information rows and the Show 8 fits 5, the weather row
-first.
+Long messages scroll. Allow about half a second per letter, or the end won't be seen. Up to 10 messages
+can wait their turn.
 
-The add-on cannot read your Home Assistant entities on its own, since what it may read is fixed when it
-is installed. So an automation sends the values, for example with a template:
+## Show a value from Home Assistant
+
+The add-on can't read your entities, so an automation sends the values. This one puts a temperature on the
+information screen:
 
 ```yaml
 action: esphome.kitchen_addon_command
@@ -82,20 +76,64 @@ data:
   addon: techo5-pixel
   command: info
   args: >-
-    {{ {"row": 1, "icon": "home", "text": states('sensor.living_room_temperature') ~ '°'} | tojson }}
+    {{ {"row": 1, "icon": "home", "text": states('sensor.living_room_temperature') | float(0) | round(0) | int ~ '°'} | tojson }}
 ```
 
-Music from a media player works the same way with the `music` command. It counts as playing until you
-send `playing: false`, or for 15 minutes without a new `music` call.
+`row` is 1 to 6. `color` works here too. Send an empty `text` to clear a row.
 
-## Speed and flash writes
+Keep the text short. A small tile fits about 5 letters, or 3 beside an icon, and the rest is cut off.
+The weather takes two places when it is on. That leaves room for 2 of your rows on a Show 5 and 3 on a
+Show 8. Turn the weather off to fit 4 or 5.
 
-A still screen draws once a second, so the clock's colon blinks. While text scrolls or a border flashes
-it draws 10 times a second, the most the device draws a page. A frame that looks the same as the last
-is not sent.
+## Show music from Home Assistant
 
-The add-on writes nothing to the device's storage: no files, no logs per frame, no cache. Pictures live
-in memory and go when it stops.
+```yaml
+action: esphome.kitchen_addon_command
+data:
+  addon: techo5-pixel
+  command: music
+  args: '{"playing": true, "source": "Plex", "title": "No Surprises", "artist": "Radiohead", "progress": 35}'
+```
+
+`playing` is required. `progress` is 0 to 100. Send `{"playing": false}` when the music stops. Without a new
+call, the music screen goes away after 15 minutes.
+
+![The music screen](docs/music-show5.png)
+
+## Icons
+
+sun, cloud, partly-cloudy, rain, snow, storm, fog, moon, wind, thermometer, drop, bell, music-note, home,
+light-bulb, door, lock, warning, info, heart, check, battery, washer, calendar
+
+## Settings
+
+These are on the add-on's card on the setup page.
+
+| Setting | Default |
+| --- | --- |
+| Seconds per screen | 10 |
+| Seconds per message | 10 |
+| Clock | auto, which follows the device |
+| Weather on the clock | on (this also controls the weather on the information screen) |
+| Information screen | on |
+| Music screen | on |
+
+## Home Assistant entities
+
+| Entity | What it does |
+| --- | --- |
+| `switch.<device>_pixel_display_display` | Opens and closes the display |
+| `text.<device>_pixel_display_message` | Shows what you write as a message |
+| `button.<device>_pixel_display_dismiss` | Ends the message on the screen |
+| `button.<device>_pixel_display_info_clear` | Clears the rows you sent |
+
+## Processor use and storage
+
+A still screen draws once a second. Scrolling text and flashing borders draw 5 times a second. On a Show 5
+that costs most of one of its four cores while the text moves.
+
+The add-on itself writes no files. The rows and messages you send are kept in memory and are gone after a
+restart. Only its settings are saved.
 
 ## Build
 
@@ -103,8 +141,7 @@ in memory and go when it stops.
 ./build.sh
 ```
 
-This makes `bin/techo5-pixel-arm` (every Show) and `bin/techo5-pixel-arm64`, with `addon.json` and
-`SHA256SUMS`.
+The files go in `bin/`. `techo5-pixel-arm` is for 32-bit devices and `techo5-pixel-arm64` is for 64-bit ones.
 
 ## License
 

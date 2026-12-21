@@ -198,22 +198,12 @@ func TestWeatherIcon(t *testing.T) {
 	}
 }
 
-func TestFrameRateStillVersusScrolling(t *testing.T) {
-	width := func(s string) int { return len(s) * 6 }
+func TestFrameRateStillVersusMoving(t *testing.T) {
 	if Interval(false, false) != time.Second {
 		t.Fatal("still is 1 fps")
 	}
 	if Interval(true, false) != AnimEvery || Interval(false, true) != AnimEvery || AnimEvery != 200*time.Millisecond {
 		t.Fatal("animation interval")
-	}
-	if Scrolls(width, 64, "hi", "ok") {
-		t.Fatal("short text does not scroll")
-	}
-	if !Scrolls(width, 64, "hi", "a long song title") {
-		t.Fatal("long text scrolls")
-	}
-	if Scrolls(nil, 64, "x") {
-		t.Fatal("no renderer")
 	}
 }
 
