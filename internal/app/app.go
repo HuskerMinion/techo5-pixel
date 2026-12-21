@@ -10,6 +10,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"log"
+	"math"
 	"strings"
 	"time"
 
@@ -32,6 +33,12 @@ const (
 	maxInfoRows = 6
 	musicStale  = 15 * time.Minute // pushed music with no update for this long is no longer playing
 	opTimeout   = 5 * time.Second
+
+	// A picture that cannot be made or sent is tried again after retryMin, then twice as long each time up
+	// to retryMax, and logged at most once in drawLogEvery: the log is on the device's flash.
+	retryMin     = time.Second
+	retryMax     = time.Minute
+	drawLogEvery = time.Hour
 )
 
 // The drawing, as variables so tests use a fake.
@@ -97,12 +104,19 @@ type App struct {
 	last       []uint8
 	lastSize   render.Size
 	buf        bytes.Buffer
+	retryWait  time.Duration // how long the last failed picture waits, 0 while they go through
+	retryAt    time.Time     // no picture is drawn before this
+	drawLogAt  time.Time     // when a failed picture was last logged
 }
 
 // New makes the app from what the daemon said in hello.
 func New(api API, w addonapi.Welcome) (*App, error) {
 	if w.Device.Width <= 0 || w.Device.Height <= 0 {
 		return nil, fmt.Errorf("this device has no screen: the pixel display is for the Echo Shows")
+	}
+	if long, short := max(w.Device.Width, w.Device.Height), min(w.Device.Width, w.Device.Height); long > addonapi.MaxImageLong || short > addonapi.MaxImageShort {
+		return nil, fmt.Errorf("this screen is %d by %d: the pixel display is for the Echo Shows, up to %d by %d",
+			w.Device.Width, w.Device.Height, addonapi.MaxImageLong, addonapi.MaxImageShort)
 	}
 	mw, mh := core.MatrixFor(w.Device.Width, w.Device.Height)
 	a := &App{
@@ -251,6 +265,7 @@ func (a *App) Screen(ctx context.Context, ev addonapi.ScreenEvent, now time.Time
 		a.setDisplayEntity(ctx, a.visible)
 		if a.visible {
 			a.animStart, a.last = now, nil
+			a.retryWait, a.retryAt = 0, time.Time{}
 			a.rot.Restart(now)
 		} else {
 			// The owner left the page or a ring covered it: nothing is drawn, and messages wait no more.
@@ -361,11 +376,11 @@ func (a *App) parseMessage(args map[string]any) (core.Message, error) {
 		Color: core.ParseColor(str(args, "color"), core.ParseColor("white", color.RGBA{})),
 		Flash: core.ParseBool(args["flash"], false),
 	}
-	if n, ok := core.ParseNumber(args["seconds"]); ok {
-		m.Duration = time.Duration(n * float64(time.Second))
+	if n, ok := core.ParseNumber(args["seconds"]); ok && n > 0 {
+		m.Duration = core.Seconds(n, core.MinMessage, core.MaxMessage)
 	}
 	if n, ok := core.ParseNumber(args["repeat"]); ok {
-		m.Repeat = int(n)
+		m.Repeat = int(min(max(n, 1), core.MaxRepeat))
 	}
 	return m, nil
 }
@@ -388,8 +403,8 @@ func (a *App) push(ctx context.Context, m core.Message, now time.Time) error {
 
 func (a *App) setRow(args map[string]any) error {
 	n, ok := core.ParseNumber(args["row"])
-	if !ok || n < 1 || int(n) > maxInfoRows {
-		return fmt.Errorf("row is 1 to %d", maxInfoRows)
+	if !ok || n < 1 || n > maxInfoRows || n != math.Trunc(n) {
+		return fmt.Errorf("row is a whole number, 1 to %d", maxInfoRows)
 	}
 	a.rows[int(n)-1] = infoRow{
 		Icon:  core.IconIfKnown(str(args, "icon"), a.has),
@@ -511,11 +526,16 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 		}
 	}
 	scroll := scrollsFn(a.matrix, scr)
-	a.draw(ctx, scr, t, scroll || flash)
+	if !now.Before(a.retryAt) {
+		a.draw(ctx, scr, t, scroll || flash, now)
+	}
 	wait := core.Interval(scroll, flash)
 	if wait >= time.Second {
 		// A still screen draws on the second, so the colon blinks with the clock.
 		wait = now.Truncate(time.Second).Add(time.Second).Sub(now)
+	}
+	if left := a.retryAt.Sub(now); left > 0 {
+		wait = left // nothing is drawn until then
 	}
 	if !deadline.IsZero() {
 		wait = min(wait, deadline.Sub(now))
@@ -523,7 +543,7 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	return max(wait, 10*time.Millisecond)
 }
 
-func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration, moving bool) {
+func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration, moving bool, now time.Time) {
 	m := frameFn(a.matrix, scr, t)
 	if m == nil {
 		return
@@ -544,17 +564,28 @@ func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration, movi
 	}
 	data, err := a.encode(a.dst, quals)
 	if err != nil {
-		log.Printf("encode: %v", err)
+		a.drawFailed(now, "encode", err)
 		return
 	}
 	pctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
 	if _, err := a.api.PutImage(pctx, imageName, data); err != nil {
-		log.Printf("image.put: %v", err)
+		a.drawFailed(now, "image.put", err)
 		return
 	}
 	a.last = append(a.last[:0], m.Pix...)
 	a.lastSize = a.matrix
+	a.retryWait = 0
+}
+
+// drawFailed puts the next try off, and logs the failure unless one was logged lately.
+func (a *App) drawFailed(now time.Time, op string, err error) {
+	a.retryWait = min(max(2*a.retryWait, retryMin), retryMax)
+	a.retryAt = now.Add(a.retryWait)
+	if a.drawLogAt.IsZero() || now.Sub(a.drawLogAt) >= drawLogEvery {
+		a.drawLogAt = now
+		log.Printf("%s: %v (trying again, less often while it fails)", op, err)
+	}
 }
 
 // encode is the screen-sized picture as a JPEG that fits one image.put: the best quality of quals that does.

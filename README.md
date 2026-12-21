@@ -6,7 +6,7 @@ time and weather, a few values from Home Assistant, what is playing, and message
 ![The clock screen](docs/clock-show5.png)
 
 It runs on the Echo Show 5 as 64 by 32 LEDs, and on the Echo Show 8 as 64 by 40. The Echo Dots have no
-screen, so they can't use it.
+screen, and the Skylight's is too large, so they can't use it.
 
 The idea came from udomichel in [#1129](https://github.com/HuskerMinion/techo5/issues/1129).
 
@@ -132,7 +132,7 @@ These are on the add-on's card on the setup page.
 A still screen draws once a second. Scrolling text and flashing borders draw 5 times a second. On a Show 5
 that costs most of one of its four cores while the text moves.
 
-The add-on itself writes no files. The rows and messages you send are kept in memory and are gone after a
+The add-on itself writes no files. If a picture can't be drawn, it logs that once an hour at most. The rows and messages you send are kept in memory and are gone after a
 restart. Only its settings are saved.
 
 ## Build

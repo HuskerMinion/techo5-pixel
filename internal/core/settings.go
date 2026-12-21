@@ -58,10 +58,10 @@ func DefaultSettings() Settings {
 func ParseSettings(v map[string]any) Settings {
 	s := DefaultSettings()
 	if n, ok := number(v[KeyRotate]); ok {
-		s.Rotate = clampDur(time.Duration(n*float64(time.Second)), MinRotate, MaxRotate)
+		s.Rotate = Seconds(n, MinRotate, MaxRotate)
 	}
 	if n, ok := number(v[KeyMessageSecs]); ok {
-		s.MessageDur = clampDur(time.Duration(n*float64(time.Second)), MinMessage, MaxMessage)
+		s.MessageDur = Seconds(n, MinMessage, MaxMessage)
 	}
 	if str, ok := v[KeyClock].(string); ok {
 		switch strings.TrimSpace(str) {
@@ -97,6 +97,12 @@ func (s Settings) Use24h(device bool) bool {
 }
 
 func clampDur(d, lo, hi time.Duration) time.Duration { return min(max(d, lo), hi) }
+
+// Seconds is n seconds held to lo and hi. The limits are applied before the conversion: a number too big
+// for a Duration converts to anything at all.
+func Seconds(n float64, lo, hi time.Duration) time.Duration {
+	return time.Duration(min(max(n, lo.Seconds()), hi.Seconds()) * float64(time.Second))
+}
 
 func number(v any) (float64, bool) {
 	switch x := v.(type) {

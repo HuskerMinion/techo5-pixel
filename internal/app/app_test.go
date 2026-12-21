@@ -1,8 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"image"
+	"log"
+	"math"
+	"os"
 	"testing"
 	"time"
 
@@ -16,6 +21,7 @@ type fakeAPI struct {
 	opens    int
 	closes   int
 	openErr  error
+	putErr   error
 	entities map[string]any
 	replies  []bool
 	weather  addonapi.Weather
@@ -27,6 +33,9 @@ func (f *fakeAPI) OpenScreen(context.Context) error                       { f.op
 func (f *fakeAPI) CloseScreen(context.Context) error                      { f.closes++; return nil }
 func (f *fakeAPI) PutImage(_ context.Context, _ string, b []byte) (addonapi.ImageBudget, error) {
 	f.puts++
+	if f.putErr != nil {
+		return addonapi.ImageBudget{}, f.putErr
+	}
 	return addonapi.ImageBudget{}, addonapi.ImageBytes(b)
 }
 func (f *fakeAPI) SetEntity(_ context.Context, id string, s any) error {
@@ -364,5 +373,151 @@ func TestDismissClosesThePageAMessageOpened(t *testing.T) {
 	a.Step(ctx, t0.Add(time.Second))
 	if f.closes != 0 {
 		t.Error("a page already up was closed")
+	}
+}
+
+// Numbers far past their limits, which Home Assistant can send as numbers or text, are held to the limits
+// before they become an int or a Duration.
+func TestNumbersPastTheirLimits(t *testing.T) {
+	fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	for _, row := range []any{1e300, -1e300, math.MaxInt64 * 2.0, 4294967297.0, "inf", "-inf", "nan", 0.0, 0.5, 1.5, 6.5, 7.0, nil} {
+		f.replies = nil
+		cmd(a, CmdInfo, map[string]any{"row": row, "text": "x"}, t0)
+		if len(f.replies) != 1 || f.replies[0] {
+			t.Errorf("row %v was taken", row)
+		}
+	}
+	if a.rows != [maxInfoRows]infoRow{} {
+		t.Error("a refused row was kept")
+	}
+	for _, row := range []any{1.0, 6.0, "6"} {
+		f.replies = nil
+		cmd(a, CmdInfo, map[string]any{"row": row, "text": "x"}, t0)
+		if len(f.replies) != 1 || !f.replies[0] {
+			t.Errorf("row %v was refused", row)
+		}
+	}
+	for _, c := range []struct {
+		n      any
+		dur    time.Duration
+		repeat int
+	}{
+		{1e300, core.MaxMessage, core.MaxRepeat},
+		{"inf", core.MaxMessage, core.MaxRepeat},
+		{1e10, core.MaxMessage, core.MaxRepeat},
+		{-1e300, core.DefaultMessage, 1},
+		{0.0, core.DefaultMessage, 1},
+		{1e-12, core.MinMessage, 1},
+		{2.0, 2 * time.Second, 2},
+	} {
+		m, err := a.parseMessage(map[string]any{"text": "x", "seconds": c.n, "repeat": c.n})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m = m.Normalize(core.DefaultMessage); m.Duration != c.dur || m.Repeat != c.repeat {
+			t.Errorf("%v: %v x %d, want %v x %d", c.n, m.Duration, m.Repeat, c.dur, c.repeat)
+		}
+	}
+}
+
+// stepFor runs Step as Loop does from now until end.
+func stepFor(t *testing.T, a *App, now, end time.Time) time.Time {
+	for now.Before(end) {
+		w := a.Step(context.Background(), now)
+		if w <= 0 {
+			t.Fatalf("Step stopped at %v", now)
+		}
+		now = now.Add(w)
+	}
+	return now
+}
+
+// Pictures that fail are tried less and less often, and leave at most one log line an hour, whether they
+// all fail or every other one does. The next one that goes through brings the animation back.
+func TestFailedPicturesBackOffAndLogOnce(t *testing.T) {
+	fakeRender(t)
+	var out bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(old) })
+	lines := func() int { return bytes.Count(out.Bytes(), []byte("\n")) }
+
+	a, f := newApp(t, 960, 480)
+	shown(a, t0)
+	f.putErr = errors.New("image service unavailable")
+	cmd(a, CmdMessage, map[string]any{"text": "Washer done", "flash": true, "seconds": 600.0, "repeat": 20.0}, t0)
+	now := stepFor(t, a, t0, t0.Add(59*time.Minute))
+	if lines() != 1 {
+		t.Errorf("%d log lines in 59 minutes of failures, want 1:\n%s", lines(), out.String())
+	}
+	// 1+2+4+8+16+32 s, then one a minute, and the end of each showing looks no sooner.
+	if f.puts < 50 || f.puts > 75 {
+		t.Errorf("%d tries in 59 minutes", f.puts)
+	}
+
+	f.putErr = nil
+	now = stepFor(t, a, now, now.Add(retryMax+time.Second))
+	if w := a.Step(context.Background(), now); w != core.AnimEvery {
+		t.Errorf("after a picture went through the next frame waits %v, want %v", w, core.AnimEvery)
+	}
+
+	// Every other picture fails, for a whole message: still one line an hour.
+	out.Reset()
+	start := now
+	for i := 0; now.Before(start.Add(time.Hour)); i++ {
+		f.putErr = nil
+		if i%2 == 0 {
+			f.putErr = errors.New("busy")
+		}
+		a.last = nil                                                              // a changed picture each time
+		now = stepFor(t, a, now, now.Add(time.Millisecond)).Add(20 * time.Second) // an hour in few pictures
+	}
+	if n := lines(); n > 2 {
+		t.Errorf("%d log lines in an hour of failures on and off", n)
+	}
+
+	// Brought up again, the page tries at once.
+	f.putErr = errors.New("busy")
+	a.last = nil
+	stepFor(t, a, now, now.Add(10*time.Minute))
+	a.Screen(context.Background(), addonapi.ScreenEvent{Event: addonapi.EventScreenState, State: addonapi.ScreenStateEvent{On: addonapi.OnPage}}, now)
+	f.putErr, f.puts = nil, 0
+	shown(a, now)
+	a.Step(context.Background(), now)
+	if f.puts != 1 {
+		t.Error("the page came up again with no picture")
+	}
+}
+
+// While pictures fail a message still ends on time.
+func TestMessageEndsOnTimeWhilePicturesFail(t *testing.T) {
+	fakeRender(t)
+	log.SetOutput(&bytes.Buffer{})
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	a, f := newApp(t, 960, 480)
+	f.putErr = errors.New("busy")
+	cmd(a, CmdMessage, map[string]any{"text": "x", "seconds": 5.0}, t0)
+	shown(a, t0)
+	now := t0
+	for f.closes == 0 && now.Before(t0.Add(time.Minute)) {
+		now = now.Add(max(a.Step(context.Background(), now), time.Millisecond))
+	}
+	if d := now.Sub(t0); d < 5*time.Second || d > 5*time.Second+50*time.Millisecond {
+		t.Errorf("the page a 5 s message opened closed after %v", d)
+	}
+}
+
+// A screen larger than the add-on API's picture limit is refused at the start, either way up.
+func TestScreenPastThePictureLimit(t *testing.T) {
+	for _, s := range [][2]int{{1920, 1080}, {1080, 1920}, {1281, 800}, {1280, 801}} {
+		if _, err := New(&fakeAPI{}, addonapi.Welcome{Device: addonapi.Device{Width: s[0], Height: s[1]}}); err == nil {
+			t.Errorf("%dx%d was taken", s[0], s[1])
+		}
+	}
+	for _, s := range [][2]int{{960, 480}, {1280, 800}, {800, 1280}} {
+		if _, err := New(&fakeAPI{}, addonapi.Welcome{Device: addonapi.Device{Width: s[0], Height: s[1]}}); err != nil {
+			t.Errorf("%dx%d: %v", s[0], s[1], err)
+		}
 	}
 }
