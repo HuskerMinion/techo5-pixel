@@ -4,10 +4,12 @@
 package core
 
 import (
+	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Setting keys, as addon.json declares them.
@@ -22,13 +24,33 @@ const (
 
 // Limits and defaults.
 const (
-	DefaultRotate  = 10 * time.Second
-	MinRotate      = 3 * time.Second
-	MaxRotate      = 120 * time.Second
-	DefaultMessage = 10 * time.Second
-	MinMessage     = time.Second
-	MaxMessage     = 10 * time.Minute
-	MaxRepeat      = 20
+	DefaultRotate    = 10 * time.Second
+	MinRotate        = 3 * time.Second
+	MaxRotate        = 120 * time.Second
+	DefaultMessage   = 10 * time.Second
+	MinMessage       = time.Second
+	MaxMessage       = 10 * time.Minute
+	MaxRepeat        = 20
+	MinScreenMinutes = time.Minute
+	MaxScreenMinutes = 1440 * time.Minute
+
+	MaxNameLen   = 32
+	MaxTextLen   = 200
+	MaxInfoText  = 64
+	MaxSourceLen = 64
+	MaxTrackLen  = 128
+	MaxIconLen   = 32
+	MaxColorLen  = 16
+	MaxColorsLen = 32 // two colors and a comma
+	MaxEffectLen = 16
+)
+
+// Text effects.
+const (
+	EffectNone     = ""
+	EffectRainbow  = "rainbow"
+	EffectGradient = "gradient"
+	EffectBlink    = "blink"
 )
 
 // Clock formats.
@@ -102,6 +124,54 @@ func clampDur(d, lo, hi time.Duration) time.Duration { return min(max(d, lo), hi
 // for a Duration converts to anything at all.
 func Seconds(n float64, lo, hi time.Duration) time.Duration {
 	return time.Duration(min(max(n, lo.Seconds()), hi.Seconds()) * float64(time.Second))
+}
+
+// Minutes is n minutes held to lo and hi, clamped before conversion.
+func Minutes(n float64, lo, hi time.Duration) time.Duration {
+	return time.Duration(min(max(n, lo.Minutes()), hi.Minutes()) * float64(time.Minute))
+}
+
+// CapText trims s and cuts it to at most maxRunes runes.
+func CapText(s string, maxRunes int) string {
+	s = strings.TrimSpace(s)
+	if maxRunes <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= maxRunes {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == maxRunes {
+			return strings.TrimSpace(s[:i])
+		}
+		n++
+	}
+	return s
+}
+
+// NormalizeName trims, caps to MaxNameLen runes, and lowercases a screen or message name.
+func NormalizeName(s string) string {
+	return strings.ToLower(CapText(s, MaxNameLen))
+}
+
+// ParseProgress reads a percentage (0..100) and returns 0..1. Unreadable or negative values return false.
+func ParseProgress(v any) (float64, bool) {
+	n, ok := ParseNumber(v)
+	if !ok || n < 0 {
+		return 0, false
+	}
+	return min(n, 100) / 100, true
+}
+
+// ParseEffect validates a text effect name.
+func ParseEffect(s string) (string, error) {
+	s = strings.ToLower(CapText(s, MaxEffectLen))
+	switch s {
+	case EffectNone, EffectRainbow, EffectGradient, EffectBlink:
+		return s, nil
+	}
+	return "", fmt.Errorf("unknown effect %q: use rainbow, gradient or blink", s)
 }
 
 func number(v any) (float64, bool) {

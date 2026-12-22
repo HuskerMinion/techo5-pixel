@@ -17,8 +17,18 @@ var (
 	Show8 = Size{64, 40}
 )
 
-// Screen is one of Clock, Info, Music or Message.
+// Screen is one of Clock, Info, Music, Message or Custom.
 type Screen interface{ isScreen() }
+
+// Effect is a text coloring or blinking style for Message and Custom screens.
+type Effect string
+
+const (
+	EffectNone     Effect = ""
+	EffectRainbow  Effect = "rainbow"
+	EffectGradient Effect = "gradient"
+	EffectBlink    Effect = "blink"
+)
 
 // Clock is the pixel clock: big time, date, weather icon and temperature, weekday bar.
 type Clock struct {
@@ -47,16 +57,33 @@ type Music struct {
 
 // Message is a full-screen notification sent from Home Assistant.
 type Message struct {
-	Text  string
-	Icon  string // from Icons(), "" for none
-	Color color.RGBA
-	Flash bool // a flashing border
+	Text        string
+	Icon        string // from Icons(), "" for none
+	Color       color.RGBA
+	Color2      color.RGBA // second color for EffectGradient
+	Effect      Effect
+	Progress    float64 // 0..1 when HasProgress is true
+	HasProgress bool
+	Flash       bool // a flashing border
+	Hold        bool // up until dismissed: after HoldBusy it moves little (HoldScroll)
+}
+
+// Custom is a pushed screen that takes part in the rotation.
+type Custom struct {
+	Text        string
+	Icon        string // from Icons(), "" for none
+	Color       color.RGBA
+	Color2      color.RGBA // second color for EffectGradient
+	Effect      Effect
+	Progress    float64 // 0..1 when HasProgress is true
+	HasProgress bool
 }
 
 func (Clock) isScreen()   {}
 func (Info) isScreen()    {}
 func (Music) isScreen()   {}
 func (Message) isScreen() {}
+func (Custom) isScreen()  {}
 
 // Frame is the matrix for screen s at time t into the screen's life (t drives scrolling and flashing):
 // W x H, one pixel per LED, black for an LED that is off.
@@ -71,3 +98,6 @@ func Icons() []string { return icons() }
 
 // Scrolls is whether s has text that moves on a matrix of size, so it needs more than a frame a second.
 func Scrolls(size Size, s Screen) bool { return scrolls(size, s) }
+
+// ScrollPass is how long one full pass of scrolling text takes on size, or 0 when s does not scroll.
+func ScrollPass(size Size, s Screen) time.Duration { return scrollPass(size, s) }

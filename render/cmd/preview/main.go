@@ -23,6 +23,10 @@ func main() {
 	}
 	now := time.Date(2026, 12, 21, 7, 42, 0, 0, time.UTC)
 	orange := color.RGBA{0xff, 0x7a, 0, 255}
+	green := color.RGBA{0x33, 0xdd, 0x66, 255}
+	cyan := color.RGBA{0x5a, 0xd1, 0xff, 255}
+	red := color.RGBA{0xff, 0x30, 0x40, 255}
+	blue := color.RGBA{0x2f, 0x8c, 0xff, 255}
 	screens := []struct {
 		name string
 		s    render.Screen
@@ -32,13 +36,17 @@ func main() {
 		{"info", render.Info{Rows: []render.InfoRow{
 			{Icon: "snow", Text: "28°", Color: color.RGBA{255, 255, 255, 255}},
 			{Icon: "home", Text: "70°", Color: color.RGBA{0xff, 0x9a, 0x3c, 255}},
-			{Icon: "drop", Text: "41%", Color: color.RGBA{0x5a, 0xd1, 0xff, 255}},
-			{Icon: "door", Text: "OK", Color: color.RGBA{0x33, 0xdd, 0x66, 255}},
+			{Icon: "drop", Text: "41%", Color: cyan},
+			{Icon: "door", Text: "OK", Color: green},
 			{Icon: "lock", Text: "LOCKED", Color: color.RGBA{0xd8, 0xd8, 0xd8, 255}},
 		}}, 0},
 		{"music", render.Music{Source: "KEXP 90.3 FM", Title: "No Surprises", Artist: "Radiohead", Progress: 0.35, Playing: true}, 2 * time.Second},
 		{"message", render.Message{Text: "WASHER DONE", Icon: "washer", Color: orange, Flash: true}, 0},
-		{"message-scroll", render.Message{Text: "DINNER IS READY IN THE KITCHEN"}, time.Second},
+		{"message-scroll", render.Message{Text: "DINNER IS READY IN THE KITCHEN", Effect: render.EffectRainbow}, time.Second},
+		{"message-progress", render.Message{Text: "DRYER", Icon: "timer", Color: cyan, Progress: 0.65, HasProgress: true, Flash: true}, 0},
+		{"message-blink", render.Message{Text: "ALERT", Icon: "warning", Color: red, Effect: render.EffectBlink}, 0},
+		{"custom", render.Custom{Text: "72%", Icon: "charging", Color: green, Progress: 0.72, HasProgress: true}, 2 * time.Second},
+		{"custom-gradient", render.Custom{Text: "SOLAR", Icon: "sun", Color: orange, Color2: blue, Effect: render.EffectGradient}, time.Second},
 	}
 	sizes := []struct {
 		name string
@@ -49,10 +57,17 @@ func main() {
 		for _, sc := range screens {
 			write(filepath.Join(*out, sc.name+"-"+sz.name+".png"), sz.w, sz.h, render.Frame(sz.sz, sc.s, sc.t))
 		}
+		// Preview corner indicators (1 top-left, 2 top-right, 3 bottom-right) over the clock.
+		clk := render.Frame(sz.sz, render.Clock{Now: now, WeatherIcon: "rain", Temp: "52°F"}, time.Second)
+		paintDot(clk, 0, 0, red)
+		paintDot(clk, sz.sz.W-2, 0, green)
+		paintDot(clk, sz.sz.W-2, sz.sz.H-2, cyan)
+		write(filepath.Join(*out, "indicators-"+sz.name+".png"), sz.w, sz.h, clk)
 	}
-	// Icon sheet: every icon in a 64 wide matrix, 8 per row.
+	// Icon sheet: every 8x8 icon in a 64 wide matrix, 8 per row.
 	names := render.Icons()
-	m := image.NewRGBA(image.Rect(0, 0, 64, 32))
+	rows := (len(names) + 7) / 8
+	m := image.NewRGBA(image.Rect(0, 0, 64, rows*8))
 	for i, n := range names {
 		one := render.Frame(render.Size{W: 14, H: 8}, render.Message{Icon: n}, 0)
 		for y := 0; y < 8; y++ {
@@ -61,7 +76,27 @@ func main() {
 			}
 		}
 	}
-	write(filepath.Join(*out, "icons.png"), 960, 480, m)
+	write(filepath.Join(*out, "icons.png"), 960, rows*8*15, m)
+	// 16x16 weather sheet: 4 columns x 3 rows.
+	weatherNames := []string{"sun", "partly-cloudy", "cloud", "rain", "snow", "storm", "fog", "moon", "wind"}
+	wm := image.NewRGBA(image.Rect(0, 0, 64, 48))
+	for i, n := range weatherNames {
+		one := render.Frame(render.Show5, render.Info{Rows: []render.InfoRow{{Icon: n}}}, 0)
+		for y := 0; y < 16; y++ {
+			for x := 0; x < 16; x++ {
+				wm.Set(x+(i%4)*16, y+(i/4)*16, one.At(x+2, y+2))
+			}
+		}
+	}
+	write(filepath.Join(*out, "weather16.png"), 960, 720, wm)
+}
+
+func paintDot(img *image.RGBA, x, y int, c color.RGBA) {
+	for dy := 0; dy < 2; dy++ {
+		for dx := 0; dx < 2; dx++ {
+			img.SetRGBA(x+dx, y+dy, c)
+		}
+	}
 }
 
 func write(path string, w, h int, matrix *image.RGBA) {

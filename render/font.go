@@ -94,10 +94,12 @@ func (f *font) draw(img *image.RGBA, s string, x, y, scale int, c color.RGBA, cl
 	f.drawFn(img, s, x, y, scale, func(int) color.RGBA { return c }, clip)
 }
 
-// drawFn is draw with a color per glyph, chosen by the glyph's position in s.
+// drawFn is draw with a color per glyph, chosen by the glyph's rune position in s.
 func (f *font) drawFn(img *image.RGBA, s string, x, y, scale int, col func(i int) color.RGBA, clip image.Rectangle) {
-	for i, r := range s {
-		c := col(i)
+	idx := 0
+	for _, r := range s {
+		c := col(idx)
+		idx++
 		g := f.glyph(r)
 		if x+g.w*scale > clip.Min.X && x < clip.Max.X {
 			for ry, bits := range g.rows {

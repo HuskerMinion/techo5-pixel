@@ -3,11 +3,14 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"image"
+	"image/color"
 	"log"
 	"math"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,15 +20,16 @@ import (
 )
 
 type fakeAPI struct {
-	puts     int
-	opens    int
-	closes   int
-	openErr  error
-	putErr   error
-	entities map[string]any
-	replies  []bool
-	weather  addonapi.Weather
-	radio    addonapi.RadioState
+	puts       int
+	opens      int
+	closes     int
+	openErr    error
+	putErr     error
+	entities   map[string]any
+	replies    []bool
+	replyTexts []string
+	weather    addonapi.Weather
+	radio      addonapi.RadioState
 }
 
 func (f *fakeAPI) SetScene(context.Context, string, addonapi.Block) error { return nil }
@@ -45,8 +49,9 @@ func (f *fakeAPI) SetEntity(_ context.Context, id string, s any) error {
 	f.entities[id] = s
 	return nil
 }
-func (f *fakeAPI) ReplyCommand(_ context.Context, _ uint64, ok bool, _ string) error {
+func (f *fakeAPI) ReplyCommand(_ context.Context, _ uint64, ok bool, text string) error {
 	f.replies = append(f.replies, ok)
+	f.replyTexts = append(f.replyTexts, text)
 	return nil
 }
 func (f *fakeAPI) WeatherGet(context.Context) (addonapi.Weather, error) { return f.weather, nil }
@@ -88,6 +93,7 @@ func shown(a *App, now time.Time) {
 }
 
 func cmd(a *App, c string, args map[string]any, now time.Time) {
+	checkDeclared(c, args)
 	a.command(context.Background(), addonapi.CommandEvent{Call: 1, Command: c, Args: args}, now)
 }
 
@@ -411,7 +417,7 @@ func TestNumbersPastTheirLimits(t *testing.T) {
 		{1e-12, core.MinMessage, 1},
 		{2.0, 2 * time.Second, 2},
 	} {
-		m, err := a.parseMessage(map[string]any{"text": "x", "seconds": c.n, "repeat": c.n})
+		m, err := a.parseMessage(map[string]any{"text": "x", "seconds": c.n, "repeat": c.n}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -518,6 +524,315 @@ func TestScreenPastThePictureLimit(t *testing.T) {
 	for _, s := range [][2]int{{960, 480}, {1280, 800}, {800, 1280}} {
 		if _, err := New(&fakeAPI{}, addonapi.Welcome{Device: addonapi.Device{Width: s[0], Height: s[1]}}); err != nil {
 			t.Errorf("%dx%d: %v", s[0], s[1], err)
+		}
+	}
+}
+
+func TestCustomScreensFlow(t *testing.T) {
+	seen := fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	ctx := context.Background()
+	shown(a, t0)
+	cmd(a, CmdScreen, map[string]any{
+		"name":     "EV",
+		"text":     "A VERY LONG CHARGING MESSAGE",
+		"icon":     "bell",
+		"color":    "green",
+		"progress": 50.0,
+		"seconds":  6.0,
+		"minutes":  2.0,
+	}, t0)
+	if !f.replies[len(f.replies)-1] {
+		t.Fatalf("screen refused: %s", f.replyTexts[len(f.replyTexts)-1])
+	}
+	a.Step(ctx, t0)
+	// Clock lasts 10 s, then custom screen shows for 6 s.
+	a.Step(ctx, t0.Add(10*time.Second))
+	cs, ok := (*seen)[len(*seen)-1].(render.Custom)
+	if !ok || cs.Text != "A VERY LONG CHARGING MESSAGE" || !cs.HasProgress || cs.Progress != 0.5 {
+		t.Fatalf("expected custom screen, got %#v", (*seen)[len(*seen)-1])
+	}
+	savedStart := a.animStart
+	// Updating with unchanged text (case-insensitive) keeps animStart and rotation deadline.
+	cmd(a, CmdScreen, map[string]any{
+		"name":     "  ev ",
+		"text":     "A VERY LONG CHARGING MESSAGE",
+		"color":    "orange",
+		"progress": 75.0,
+		"seconds":  6.0,
+	}, t0.Add(12*time.Second))
+	a.Step(ctx, t0.Add(12*time.Second))
+	if !a.animStart.Equal(savedStart) {
+		t.Error("unchanged text update reset scroll start")
+	}
+	if !a.rot.Deadline().Equal(t0.Add(16 * time.Second)) {
+		t.Errorf("unchanged text update changed deadline to %v", a.rot.Deadline())
+	}
+	// Updating with changed text resets scroll start.
+	cmd(a, CmdScreen, map[string]any{"name": "ev", "text": "NEW LONG CHARGING STATUS TEXT", "seconds": 6.0}, t0.Add(13*time.Second))
+	if !a.animStart.Equal(t0.Add(13 * time.Second)) {
+		t.Error("changed text update did not reset scroll start")
+	}
+	// Removing while showing returns to clock at once.
+	cmd(a, CmdScreen, map[string]any{"name": "ev", "text": ""}, t0.Add(14*time.Second))
+	a.Step(ctx, t0.Add(14*time.Second))
+	if _, ok := (*seen)[len(*seen)-1].(render.Clock); !ok {
+		t.Fatalf("expected clock after removal, got %#v", (*seen)[len(*seen)-1])
+	}
+	// 8 screen cap; 9th refused.
+	for i := 1; i <= core.MaxCustomScreens; i++ {
+		cmd(a, CmdScreen, map[string]any{"name": string(rune('a' + i)), "text": "ok", "minutes": 1.0}, t0.Add(20*time.Second))
+	}
+	cmd(a, CmdScreen, map[string]any{"name": "ninth", "text": "nope"}, t0.Add(20*time.Second))
+	if f.replies[len(f.replies)-1] {
+		t.Error("9th custom screen should be refused")
+	}
+	// Expiry drops screens after 1 minute.
+	a.Step(ctx, t0.Add(20*time.Second+time.Minute))
+	if a.screens.Len() != 0 {
+		t.Fatalf("expected screens to expire, got %d", a.screens.Len())
+	}
+	// screen_clear removes all.
+	cmd(a, CmdScreen, map[string]any{"name": "one", "text": "x"}, t0)
+	cmd(a, CmdScreenClear, nil, t0)
+	if a.screens.Len() != 0 {
+		t.Fatal("screen_clear did not clear screens")
+	}
+}
+
+func TestHoldNamedDismissAndScrollRest(t *testing.T) {
+	seen := fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	ctx := context.Background()
+	shown(a, t0)
+	long := "A LONG HELD MESSAGE THAT SCROLLS ACROSS THE MATRIX"
+	cmd(a, CmdPin, map[string]any{"name": "Door", "text": long}, t0)
+	// First 60s scrolls at AnimEvery.
+	if w := a.Step(ctx, t0); w != core.AnimEvery {
+		t.Fatalf("0s wait = %v, want %v", w, core.AnimEvery)
+	}
+	if w := a.Step(ctx, t0.Add(59*time.Second)); w != core.AnimEvery {
+		t.Fatalf("59s wait = %v, want %v", w, core.AnimEvery)
+	}
+	// Second minute rests at still rate (1s aligned).
+	if w := a.Step(ctx, t0.Add(60*time.Second)); w != time.Second {
+		t.Fatalf("60s wait = %v, want 1s", w)
+	}
+	if w := a.Step(ctx, t0.Add(119*time.Second)); w != time.Second {
+		t.Fatalf("119s wait = %v, want 1s", w)
+	}
+	// Third minute scrolls one pass, then rests again.
+	pass := render.ScrollPass(a.matrix, render.Message{Text: long, Hold: true})
+	if w := a.Step(ctx, t0.Add(120*time.Second)); w != core.AnimEvery {
+		t.Fatalf("120s wait = %v, want %v", w, core.AnimEvery)
+	}
+	afterPass := t0.Add(120*time.Second + pass).Truncate(time.Second).Add(time.Second)
+	if w := a.Step(ctx, afterPass); w != time.Second {
+		t.Fatalf("after pass wait = %v, want 1s", w)
+	}
+	// Message queued after held waits in order; dismiss by name drops only target.
+	cmd(a, CmdMessage, map[string]any{"name": "next", "text": "waiting"}, t0.Add(130*time.Second))
+	cmd(a, CmdDismiss, map[string]any{"name": "door"}, t0.Add(131*time.Second))
+	a.Step(ctx, t0.Add(131*time.Second))
+	if m, ok := (*seen)[len(*seen)-1].(render.Message); !ok || m.Text != "waiting" {
+		t.Fatalf("expected waiting message, got %#v", (*seen)[len(*seen)-1])
+	}
+	// Closing page drops held messages too.
+	cmd(a, CmdPin, map[string]any{"text": "held again"}, t0.Add(132*time.Second))
+	a.Screen(ctx, addonapi.ScreenEvent{Event: addonapi.EventScreenState, State: addonapi.ScreenStateEvent{On: addonapi.OnPage, Shown: false}}, t0.Add(133*time.Second))
+	if a.queue.Len() != 0 {
+		t.Fatal("closing page did not drop held message")
+	}
+	if f.closes != 0 {
+		t.Error("unexpected close call")
+	}
+}
+
+func TestIndicatorsAndNoCollision(t *testing.T) {
+	// Verify zero overlap with nextCell and real render.Frame clock digits/weekday bar on both sizes.
+	for _, sz := range []render.Size{render.Show5, render.Show8} {
+		clk := render.Frame(sz, render.Clock{
+			Now:    time.Date(2026, 12, 27, 23, 58, 0, 0, time.UTC),
+			Use24h: true,
+		}, 0)
+		nc := nextCell(sz.W, sz.H)
+		for corner := 1; corner <= 3; corner++ {
+			p := indicatorAt(corner, sz.W, sz.H)
+			dot := image.Rect(p.X, p.Y, p.X+2, p.Y+2)
+			if dot.Overlaps(nc) {
+				t.Errorf("%v corner %d overlaps nextCell %v", sz, corner, nc)
+			}
+			for y := dot.Min.Y; y < dot.Max.Y; y++ {
+				for x := dot.Min.X; x < dot.Max.X; x++ {
+					if c := clk.RGBAAt(x, y); c.R|c.G|c.B != 0 {
+						t.Errorf("%v corner %d pixel (%d,%d) collides with clock %v", sz, corner, x, y, c)
+					}
+				}
+			}
+		}
+	}
+	// Blinking indicators keep still draw rate (1s) and toggle on whole seconds.
+	a, f := newApp(t, 960, 480)
+	ctx := context.Background()
+	shown(a, t0)
+	cmd(a, CmdIndicator, map[string]any{"corner": 1.0, "color": "red", "blink": true}, t0)
+	cmd(a, CmdIndicator, map[string]any{"corner": 2.0, "color": "green"}, t0)
+	cmd(a, CmdIndicator, map[string]any{"corner": 3.0, "color": "cyan"}, t0)
+	if w := a.Step(ctx, t0); w != time.Second {
+		t.Fatalf("blinking indicator wait = %v, want 1s", w)
+	}
+	// Even second: corner 1 lit. Odd second: corner 1 off.
+	m0 := image.NewRGBA(image.Rect(0, 0, 64, 32))
+	drawIndicators(m0, a.indicators, t0)
+	m1 := image.NewRGBA(image.Rect(0, 0, 64, 32))
+	drawIndicators(m1, a.indicators, t0.Add(time.Second))
+	if m0.RGBAAt(0, 0).R == 0 || m1.RGBAAt(0, 0).R != 0 {
+		t.Fatalf("corner 1 blink failed: even=%v odd=%v", m0.RGBAAt(0, 0), m1.RGBAAt(0, 0))
+	}
+	if m1.RGBAAt(62, 0).G == 0 || m1.RGBAAt(62, 30).B == 0 {
+		t.Fatal("steady corners 2 and 3 should stay on")
+	}
+	// Turning off with "off" or empty color.
+	cmd(a, CmdIndicator, map[string]any{"corner": 1.0, "color": "off"}, t0)
+	cmd(a, CmdIndicator, map[string]any{"corner": 2.0, "color": ""}, t0)
+	if a.indicators[0].On || a.indicators[1].On || !a.indicators[2].On {
+		t.Fatalf("indicators after off: %+v", a.indicators)
+	}
+	if f.puts == 0 {
+		t.Error("expected frame to be sent")
+	}
+}
+
+func TestEffectsProgressAndBadInputs(t *testing.T) {
+	seen := fakeRender(t)
+	a, f := newApp(t, 960, 480)
+	ctx := context.Background()
+	shown(a, t0)
+	// Valid effects and progress.
+	cmd(a, CmdPin, map[string]any{"name": "p", "text": "HI", "color": "red, blue", "progress": 40.0}, t0)
+	a.Step(ctx, t0)
+	if m, ok := (*seen)[len(*seen)-1].(render.Message); !ok || m.Effect != render.EffectGradient || m.Color2 != core.ParseColor("blue", color.RGBA{}) || !m.HasProgress || m.Progress != 0.4 {
+		t.Fatalf("message effect/progress: %#v", (*seen)[len(*seen)-1])
+	}
+	cmd(a, CmdDismiss, map[string]any{"name": "p"}, t0)
+	// Blink keeps still rate (1s).
+	cmd(a, CmdMessage, map[string]any{"name": "b", "text": "HI", "effect": "blink"}, t0.Add(20*time.Second))
+	if w := a.Step(ctx, t0.Add(20*time.Second)); w != time.Second {
+		t.Fatalf("blink wait = %v, want 1s", w)
+	}
+	// Unknown effect refused with list of names.
+	f.replies, f.replyTexts = nil, nil
+	cmd(a, CmdMessage, map[string]any{"text": "HI", "effect": "sparkle"}, t0)
+	if f.replies[0] || !strings.Contains(f.replyTexts[0], "rainbow") || !strings.Contains(f.replyTexts[0], "gradient") || !strings.Contains(f.replyTexts[0], "blink") {
+		t.Fatalf("bad effect reply: %v %q", f.replies[0], f.replyTexts[0])
+	}
+	// Bad indicator corners and colors refused.
+	for _, corner := range []any{0.0, 1.5, 4.0, -1.0, math.Inf(1), math.Inf(-1), math.NaN(), "nan", nil} {
+		f.replies = nil
+		cmd(a, CmdIndicator, map[string]any{"corner": corner, "color": "red"}, t0)
+		if f.replies[0] {
+			t.Errorf("corner %v should be refused", corner)
+		}
+	}
+	f.replies = nil
+	cmd(a, CmdIndicator, map[string]any{"corner": 1.0, "color": "chartreuse"}, t0)
+	if f.replies[0] {
+		t.Error("unknown indicator color should be refused")
+	}
+	// Bad screen args.
+	f.replies = nil
+	cmd(a, CmdScreen, map[string]any{"text": "no name"}, t0)
+	if f.replies[0] {
+		t.Error("screen without name should be refused")
+	}
+	f.replies = nil
+	cmd(a, CmdScreen, map[string]any{"name": "bad", "text": "x", "effect": "nope"}, t0)
+	if f.replies[0] {
+		t.Error("screen with unknown effect should be refused")
+	}
+	// Huge/NaN/Inf numbers on screen are clamped safely or ignored without panic.
+	f.replies = nil
+	cmd(a, CmdScreen, map[string]any{
+		"name":     strings.Repeat("x", 100),
+		"text":     strings.Repeat("y", 400),
+		"seconds":  math.Inf(1),
+		"minutes":  1e300,
+		"progress": math.NaN(),
+	}, t0)
+	if !f.replies[0] {
+		t.Fatalf("valid screen with clamped values refused: %s", f.replyTexts[0])
+	}
+	got, ok := a.screens.Get(strings.Repeat("x", core.MaxNameLen))
+	if !ok || len(got.Text) != core.MaxTextLen || got.Duration != core.MaxRotate || got.TTL != core.MaxScreenMinutes || got.HasProgress {
+		t.Fatalf("screen clamping failed: %+v ok=%v", got, ok)
+	}
+}
+
+func TestAHeldFlashingMessageSlowsDown(t *testing.T) {
+	fakeRender(t)
+	a, _ := newApp(t, 960, 480)
+	shown(a, t0)
+	cmd(a, CmdPin, map[string]any{"text": "LEAK", "flash": true}, t0)
+	for _, c := range []struct {
+		at, want time.Duration
+	}{{0, core.AnimEvery}, {59 * time.Second, core.AnimEvery}, {60 * time.Second, time.Second}, {3 * time.Hour, time.Second}} {
+		if w := a.Step(context.Background(), t0.Add(c.at)); w != c.want {
+			t.Errorf("after %v it waits %v, want %v", c.at, w, c.want)
+		}
+	}
+	m := render.Message{Text: "LEAK", Color: color.RGBA{255, 0, 0, 255}, Hold: true, Flash: true}
+	for i, on := range []bool{true, false, true} {
+		c := render.Frame(render.Show5, m, render.HoldBusy+time.Duration(i)*time.Second).RGBAAt(0, 0)
+		if (c.R != 0) != on {
+			t.Errorf("second %d: the border is lit %v, want %v", i, c.R != 0, on)
+		}
+	}
+}
+
+// declared is addon.json's commands: TECHO5 refuses the add-on if they break its rules, and a call with
+// an argument that is not among them.
+func declared() []addonapi.Command {
+	b, err := os.ReadFile("../../addon.json")
+	if err != nil {
+		panic(err)
+	}
+	var m struct {
+		Commands []addonapi.Command `json:"commands"`
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		panic(err)
+	}
+	return m.Commands
+}
+
+func checkDeclared(name string, args map[string]any) {
+	for _, c := range declared() {
+		if c.Name != name {
+			continue
+		}
+		for k := range args {
+			if _, ok := c.Args[k]; !ok {
+				panic("addon.json does not declare " + name + "'s " + k)
+			}
+		}
+		return
+	}
+}
+
+func TestTheCommandsAreOnesTECHO5Takes(t *testing.T) {
+	if err := addonapi.ValidCommands(declared()); err != nil {
+		t.Error(err)
+	}
+	have := map[string]bool{}
+	for _, c := range declared() {
+		have[c.Name] = true
+		if c.Name == CmdDismiss && !c.NeedsNothing() {
+			t.Error("dismiss must need no argument, or its button in Home Assistant goes")
+		}
+	}
+	for _, n := range []string{CmdMessage, CmdPin, CmdScreen, CmdScreenClear, CmdIndicator, CmdInfo, CmdInfoClear, CmdMusic, CmdDismiss} {
+		if !have[n] {
+			t.Errorf("addon.json has no command %s", n)
 		}
 	}
 }

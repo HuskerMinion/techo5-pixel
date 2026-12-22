@@ -2,6 +2,7 @@ package core
 
 import (
 	"image/color"
+	"math"
 	"testing"
 	"time"
 )
@@ -37,34 +38,34 @@ func TestParseColor(t *testing.T) {
 func TestRotationAndMusicOnlyWhilePlaying(t *testing.T) {
 	s := DefaultSettings()
 	var r Rotator
-	avail := Available(s, 2, false)
-	if len(avail) != 2 || avail[1] != Info {
+	avail := Available(s, 2, false, nil)
+	if len(avail) != 2 || avail[1].Screen != Info {
 		t.Fatalf("avail without music: %v", avail)
 	}
-	if r.Update(t0, avail, s.Rotate) != Clock {
+	if r.Update(t0, avail) != Clock {
 		t.Fatal("starts on the clock")
 	}
-	if r.Update(t0.Add(9*time.Second), avail, s.Rotate) != Clock {
+	if r.Update(t0.Add(9*time.Second), avail) != Clock {
 		t.Fatal("too early")
 	}
-	if r.Update(t0.Add(10*time.Second), avail, s.Rotate) != Info {
+	if r.Update(t0.Add(10*time.Second), avail) != Info {
 		t.Fatal("info after 10 s")
 	}
-	if r.Update(t0.Add(20*time.Second), avail, s.Rotate) != Clock {
+	if r.Update(t0.Add(20*time.Second), avail) != Clock {
 		t.Fatal("music skipped while nothing plays")
 	}
-	avail = Available(s, 2, true)
-	if r.Update(t0.Add(30*time.Second), avail, s.Rotate) != Info || r.Update(t0.Add(40*time.Second), avail, s.Rotate) != Music {
+	avail = Available(s, 2, true, nil)
+	if r.Update(t0.Add(30*time.Second), avail) != Info || r.Update(t0.Add(40*time.Second), avail) != Music {
 		t.Fatal("music joins while playing")
 	}
 	// Playback stops while music shows: the next screen at once.
-	if got := r.Update(t0.Add(41*time.Second), Available(s, 2, false), s.Rotate); got != Clock {
+	if got := r.Update(t0.Add(41*time.Second), Available(s, 2, false, nil)); got != Clock {
 		t.Fatalf("music left: %v", got)
 	}
-	if len(Available(Settings{ShowMusic: false, ShowInfo: true}, 1, true)) != 2 {
+	if len(Available(Settings{ShowMusic: false, ShowInfo: true}, 1, true, nil)) != 2 {
 		t.Fatal("music setting off")
 	}
-	if len(Available(s, 0, false)) != 1 {
+	if len(Available(s, 0, false, nil)) != 1 {
 		t.Fatal("info needs rows")
 	}
 }
@@ -72,10 +73,87 @@ func TestRotationAndMusicOnlyWhilePlaying(t *testing.T) {
 func TestRotationSingleScreenDeadlineAdvances(t *testing.T) {
 	var r Rotator
 	d := 10 * time.Second
-	r.Update(t0, []Screen{Clock}, d)
-	r.Update(t0.Add(11*time.Second), []Screen{Clock}, d)
-	if !r.Deadline(d).After(t0.Add(11 * time.Second)) {
+	avail := []Slot{{Screen: Clock, Duration: d}}
+	r.Update(t0, avail)
+	r.Update(t0.Add(11*time.Second), avail)
+	if !r.Deadline().After(t0.Add(11 * time.Second)) {
 		t.Fatal("deadline stuck in the past")
+	}
+}
+
+func TestScreenStoreAndCustomRotation(t *testing.T) {
+	var st ScreenStore
+	// Order and case-insensitive trimmed names.
+	if ch, err := st.Set(Custom{Name: "  First ", Text: "one", Duration: 5 * time.Second}, t0); err != nil || !ch {
+		t.Fatalf("add first: %v %v", ch, err)
+	}
+	if _, err := st.Set(Custom{Name: "second", Text: "two", TTL: time.Minute}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Set(Custom{Name: "third", Text: "three"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	// Update in place with unchanged text keeps order and reports textChanged=false.
+	if ch, err := st.Set(Custom{Name: "FIRST", Text: "one", Duration: 20 * time.Second}, t0); err != nil || ch {
+		t.Fatalf("in-place unchanged: %v %v", ch, err)
+	}
+	if st.Active(t0)[0].Name != "first" || st.Active(t0)[0].Duration != 20*time.Second {
+		t.Fatalf("order or duration broken: %+v", st.Active(t0))
+	}
+	// Cap at 8 screens; 9th refused.
+	for i := 4; i <= MaxCustomScreens; i++ {
+		if _, err := st.Set(Custom{Name: string(rune('a' + i)), Text: "x"}, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.Set(Custom{Name: "ninth", Text: "nope"}, t0); err != ErrScreensFull || st.Len() != MaxCustomScreens {
+		t.Fatalf("9th screen: %v len %d", err, st.Len())
+	}
+	// Expiry drops second after 1 minute.
+	if exp, ok := st.NextExpiry(); !ok || !exp.Equal(t0.Add(time.Minute)) {
+		t.Fatalf("NextExpiry: %v %v", exp, ok)
+	}
+	st.Prune(t0.Add(time.Minute))
+	if _, ok := st.Get("second"); ok || st.Len() != MaxCustomScreens-1 {
+		t.Fatal("expired screen not pruned")
+	}
+	// Empty text removes.
+	if ch, err := st.Set(Custom{Name: "  THIRD ", Text: ""}, t0); err != nil || ch {
+		t.Fatalf("empty text remove: %v %v", ch, err)
+	}
+	if _, ok := st.Get("third"); ok {
+		t.Fatal("third should be removed")
+	}
+	// Rotation with custom screen durations and removal while showing.
+	s := DefaultSettings()
+	var r Rotator
+	customs := []Custom{
+		{Name: "a", Text: "A", Duration: 4 * time.Second},
+		{Name: "b", Text: "B"}, // uses s.Rotate = 10s
+	}
+	avail := Available(s, 0, false, customs)
+	if len(avail) != 3 || avail[0].Screen != Clock || avail[1].Screen != CustomScreen("a") || avail[2].Screen != CustomScreen("b") {
+		t.Fatalf("avail: %v", avail)
+	}
+	if r.Update(t0, avail) != Clock {
+		t.Fatal("clock first")
+	}
+	if r.Update(t0.Add(10*time.Second), avail) != CustomScreen("a") {
+		t.Fatal("custom a after clock")
+	}
+	// Duration updated in place while showing does not reset elapsed time.
+	avail[1].Duration = 6 * time.Second
+	if r.Update(t0.Add(12*time.Second), avail) != CustomScreen("a") || !r.Deadline().Equal(t0.Add(16*time.Second)) {
+		t.Fatalf("in-place duration update failed: deadline %v", r.Deadline())
+	}
+	// Removing custom a while showing advances to custom b immediately.
+	avail = Available(s, 0, false, customs[1:])
+	if got := r.Update(t0.Add(13*time.Second), avail); got != CustomScreen("b") {
+		t.Fatalf("removed showing screen went to %v, want custom:b", got)
+	}
+	st.Clear()
+	if st.Len() != 0 {
+		t.Fatal("clear")
 	}
 }
 
@@ -145,6 +223,115 @@ func TestQueueCapAndDismiss(t *testing.T) {
 	q.Dismiss()
 	if m, _ := q.Current(t0.Add(time.Second)); m.Text != "n" {
 		t.Fatal("next message after dismiss")
+	}
+}
+
+func TestQueueHoldNamedAndDismissName(t *testing.T) {
+	var q Queue
+	held := Message{Name: "Door", Text: "open", Hold: true, Duration: time.Second, Repeat: 3}.Normalize(10 * time.Second)
+	if held.Duration != 0 || held.Repeat != 1 {
+		t.Fatalf("hold should ignore duration/repeat: %+v", held)
+	}
+	_ = q.Push(held)
+	_ = q.Push(Message{Name: "after1", Text: "first"}.Normalize(10 * time.Second))
+	_ = q.Push(Message{Name: "after2", Text: "second"}.Normalize(10 * time.Second))
+	if m, ok := q.Current(t0); !ok || m.Text != "open" {
+		t.Fatal("held first")
+	}
+	if _, ok := q.Deadline(); ok {
+		t.Fatal("held message should have no deadline")
+	}
+	if m, ok := q.Current(t0.Add(24 * time.Hour)); !ok || m.Text != "open" {
+		t.Fatal("held message should stay until dismissed")
+	}
+	// Replace showing message by name (case-insensitive) and restart its time.
+	if err := q.Push(Message{Name: "  door ", Text: "still open", Duration: 5 * time.Second}.Normalize(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	t1 := t0.Add(25 * time.Hour)
+	if m, _ := q.Current(t1); m.Text != "still open" || !q.Started().Equal(t1) {
+		t.Fatalf("replace showing: %+v started %v", m, q.Started())
+	}
+	// Dismiss a waiting message by name keeps order and showing message.
+	if !q.DismissName("AFTER1") || q.Len() != 2 {
+		t.Fatal("dismiss waiting by name")
+	}
+	if q.DismissName("missing") {
+		t.Fatal("dismiss missing name should return false")
+	}
+	// Replace waiting message when queue is full.
+	for q.Len() < MaxQueue {
+		_ = q.Push(msg("filler", time.Second, 1))
+	}
+	if err := q.Push(Message{Name: "after2", Text: "updated"}.Normalize(10 * time.Second)); err != nil {
+		t.Fatalf("replace in full queue failed: %v", err)
+	}
+	if !q.DismissName("door") {
+		t.Fatal("dismiss showing by name")
+	}
+	if m, _ := q.Current(t1.Add(time.Second)); m.Text != "updated" {
+		t.Fatalf("next after dismiss = %q, want updated", m.Text)
+	}
+}
+
+func TestInputHelpers(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"", EffectNone, true},
+		{"  RAINBOW ", EffectRainbow, true},
+		{"gradient", EffectGradient, true},
+		{"Blink", EffectBlink, true},
+		{"sparkle", "", false},
+	} {
+		got, err := ParseEffect(c.in)
+		if (err == nil) != c.ok || got != c.want {
+			t.Errorf("ParseEffect(%q) = (%q, %v), want (%q, ok=%v)", c.in, got, err, c.want, c.ok)
+		}
+	}
+	for _, c := range []struct {
+		in   any
+		want float64
+		ok   bool
+	}{
+		{0.0, 0, true},
+		{50.0, 0.5, true},
+		{"125", 1, true},
+		{math.Inf(1), 1, true},
+		{-5.0, 0, false},
+		{math.Inf(-1), 0, false},
+		{math.NaN(), 0, false},
+		{"nan", 0, false},
+		{"nope", 0, false},
+		{nil, 0, false},
+	} {
+		got, ok := ParseProgress(c.in)
+		if ok != c.ok || got != c.want {
+			t.Errorf("ParseProgress(%v) = (%v, %v), want (%v, %v)", c.in, got, ok, c.want, c.ok)
+		}
+	}
+	for _, c := range []struct {
+		in   float64
+		want time.Duration
+	}{
+		{-10, MinScreenMinutes},
+		{math.Inf(-1), MinScreenMinutes},
+		{1, time.Minute},
+		{60, time.Hour},
+		{1e300, MaxScreenMinutes},
+		{math.Inf(1), MaxScreenMinutes},
+	} {
+		if got := Minutes(c.in, MinScreenMinutes, MaxScreenMinutes); got != c.want {
+			t.Errorf("Minutes(%v) = %v, want %v", c.in, got, c.want)
+		}
+	}
+	if got := CapText("  a°b°c  ", 3); got != "a°b" {
+		t.Errorf("CapText UTF-8 = %q, want a°b", got)
+	}
+	if got := CapText("hello", 0); got != "" {
+		t.Errorf("CapText(0) = %q", got)
 	}
 }
 
@@ -219,8 +406,12 @@ func TestMatrixFor(t *testing.T) {
 func TestRotatorStep(t *testing.T) {
 	var r Rotator
 	t0 := time.Unix(0, 0)
-	avail := []Screen{Clock, Info, Music}
-	r.Update(t0, avail, time.Minute)
+	avail := []Slot{
+		{Screen: Clock, Duration: time.Minute},
+		{Screen: Info, Duration: time.Minute},
+		{Screen: Music, Duration: time.Minute},
+	}
+	r.Update(t0, avail)
 	if got := r.Step(t0.Add(time.Second), avail, 1); got != Info {
 		t.Fatalf("next from the clock = %v, want Info", got)
 	}
@@ -230,7 +421,7 @@ func TestRotatorStep(t *testing.T) {
 	if got := r.Step(t0.Add(3*time.Second), avail, -1); got != Music {
 		t.Fatalf("back from the clock = %v, want Music (round)", got)
 	}
-	if d := r.Deadline(time.Minute); !d.Equal(t0.Add(3*time.Second + time.Minute)) {
+	if d := r.Deadline(); !d.Equal(t0.Add(3*time.Second + time.Minute)) {
 		t.Fatalf("deadline %v: the step did not start the screen's time", d)
 	}
 }

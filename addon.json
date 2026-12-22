@@ -1,6 +1,6 @@
 {
   "id": "techo5-pixel",
-  "version": "0.1.7",
+  "version": "0.2.0",
   "command": ["techo5-pixel"],
   "ports": [],
   "root": false,
@@ -11,11 +11,35 @@
   "commands": [
     {"name": "message", "args": {
       "text": {"type": "string", "max": 200, "required": true},
+      "name": {"type": "string", "max": 32},
       "icon": {"type": "string", "max": 32},
-      "color": {"type": "string", "max": 16},
+      "color": {"type": "string", "max": 32},
+      "effect": {"type": "string", "max": 16},
       "flash": {"type": "bool"},
       "seconds": {"type": "number"},
       "repeat": {"type": "number"}}},
+    {"name": "pin", "args": {
+      "text": {"type": "string", "max": 200, "required": true},
+      "name": {"type": "string", "max": 32},
+      "icon": {"type": "string", "max": 32},
+      "color": {"type": "string", "max": 32},
+      "effect": {"type": "string", "max": 16},
+      "flash": {"type": "bool"},
+      "progress": {"type": "number"}}},
+    {"name": "screen", "args": {
+      "name": {"type": "string", "max": 32, "required": true},
+      "text": {"type": "string", "max": 200},
+      "icon": {"type": "string", "max": 32},
+      "color": {"type": "string", "max": 32},
+      "effect": {"type": "string", "max": 16},
+      "progress": {"type": "number"},
+      "seconds": {"type": "number"},
+      "minutes": {"type": "number"}}},
+    {"name": "screen_clear"},
+    {"name": "indicator", "args": {
+      "corner": {"type": "number", "required": true},
+      "color": {"type": "string", "max": 16},
+      "blink": {"type": "bool"}}},
     {"name": "info", "args": {
       "row": {"type": "number", "required": true},
       "text": {"type": "string", "max": 64},
@@ -28,7 +52,8 @@
       "title": {"type": "string", "max": 128},
       "artist": {"type": "string", "max": 128},
       "progress": {"type": "number"}}},
-    {"name": "dismiss"}
+    {"name": "dismiss", "args": {
+      "name": {"type": "string", "max": 32}}}
   ],
   "settings": {
     "fields": [

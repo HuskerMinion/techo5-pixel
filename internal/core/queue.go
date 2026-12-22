@@ -14,16 +14,28 @@ var ErrFull = errors.New("ten messages are waiting already")
 
 // Message is one notification from Home Assistant.
 type Message struct {
-	Text     string
-	Icon     string
-	Color    color.RGBA
-	Flash    bool
-	Duration time.Duration // each time it shows
-	Repeat   int           // how many times it shows
+	Name        string
+	Text        string
+	Icon        string
+	Color       color.RGBA
+	Color2      color.RGBA
+	Effect      string
+	Progress    float64
+	HasProgress bool
+	Flash       bool
+	Hold        bool          // stays until dismissed; Duration and Repeat are ignored
+	Duration    time.Duration // each time it shows
+	Repeat      int           // how many times it shows
 }
 
 // Normalize holds a message to its limits, with def for no duration.
 func (m Message) Normalize(def time.Duration) Message {
+	m.Name = NormalizeName(m.Name)
+	if m.Hold {
+		m.Duration = 0
+		m.Repeat = 1
+		return m
+	}
 	if m.Duration <= 0 {
 		m.Duration = def
 	}
@@ -43,8 +55,21 @@ type Queue struct {
 // Len is how many messages are waiting, the one on the screen included.
 func (q *Queue) Len() int { return len(q.items) }
 
-// Push adds a message at the end, or says the queue is full.
+// Push adds a message at the end, replaces a matching named message in place, or says the queue is full.
+// Replacing the showing message restarts its time.
 func (q *Queue) Push(m Message) error {
+	m.Name = NormalizeName(m.Name)
+	if m.Name != "" {
+		for i := range q.items {
+			if q.items[i].Name == m.Name {
+				q.items[i] = m
+				if i == 0 {
+					q.active, q.shown = false, 0
+				}
+				return nil
+			}
+		}
+	}
 	if len(q.items) >= MaxQueue {
 		return ErrFull
 	}
@@ -59,7 +84,7 @@ func (q *Queue) Current(now time.Time) (Message, bool) {
 			q.active, q.start, q.shown = true, now, 0
 		}
 		m := q.items[0]
-		if now.Sub(q.start) < m.Duration {
+		if m.Hold || now.Sub(q.start) < m.Duration {
 			return m, true
 		}
 		q.shown++
@@ -75,9 +100,9 @@ func (q *Queue) Current(now time.Time) (Message, bool) {
 // Started is when the message on the screen began its present showing, for the renderer's clock.
 func (q *Queue) Started() time.Time { return q.start }
 
-// Deadline is when the present showing ends, if a message is on the screen.
+// Deadline is when the present showing ends, if a non-held message is on the screen.
 func (q *Queue) Deadline() (time.Time, bool) {
-	if len(q.items) == 0 || !q.active {
+	if len(q.items) == 0 || !q.active || q.items[0].Hold {
 		return time.Time{}, false
 	}
 	return q.start.Add(q.items[0].Duration), true
@@ -90,6 +115,25 @@ func (q *Queue) Dismiss() bool {
 	}
 	q.pop()
 	return true
+}
+
+// DismissName drops the named message whether showing or waiting. Empty name behaves like Dismiss.
+func (q *Queue) DismissName(name string) bool {
+	name = NormalizeName(name)
+	if name == "" {
+		return q.Dismiss()
+	}
+	for i := range q.items {
+		if q.items[i].Name == name {
+			if i == 0 {
+				q.pop()
+			} else {
+				q.items = append(q.items[:i], q.items[i+1:]...)
+			}
+			return true
+		}
+	}
+	return false
 }
 
 // Clear drops every message.

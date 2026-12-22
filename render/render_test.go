@@ -14,10 +14,11 @@ var testNow = time.Date(2026, 12, 21, 7, 42, 0, 0, time.UTC)
 func testScreens() map[string]Screen {
 	c := color.RGBA{255, 128, 0, 255}
 	return map[string]Screen{
-		"clock": Clock{Now: testNow, WeatherIcon: "sun", Temp: "34°F"},
-		"info":  Info{Rows: []InfoRow{{Icon: "snow", Text: "28°F", Color: c}, {Text: "a very long text that cannot fit"}, {}, {}, {}, {}}},
-		"music": Music{Source: "KEXP", Title: "A long song title that scrolls", Artist: "Artist", Progress: 0.5, Playing: true},
-		"msg":   Message{Text: "DINNER IS READY FOR EVERYONE", Icon: "bell", Color: c, Flash: true},
+		"clock":  Clock{Now: testNow, WeatherIcon: "sun", Temp: "34°F"},
+		"info":   Info{Rows: []InfoRow{{Icon: "snow", Text: "28°F", Color: c}, {Text: "a very long text that cannot fit"}, {}, {}, {}, {}}},
+		"music":  Music{Source: "KEXP", Title: "A long song title that scrolls", Artist: "Artist", Progress: 0.5, Playing: true},
+		"msg":    Message{Text: "DINNER IS READY FOR EVERYONE", Icon: "bell", Color: c, Flash: true},
+		"custom": Custom{Text: "LIVING ROOM TEMPERATURE 72°F", Icon: "home", Color: c, Progress: 0.5, HasProgress: true},
 	}
 }
 
@@ -46,7 +47,7 @@ func TestFrameSizes(t *testing.T) {
 }
 
 func TestScrollMoves(t *testing.T) {
-	for _, name := range []string{"music", "msg"} {
+	for _, name := range []string{"music", "msg", "custom"} {
 		s := testScreens()[name]
 		a, b := Frame(Show5, s, 0), Frame(Show5, s, 700*time.Millisecond)
 		if string(a.Pix) == string(b.Pix) {
@@ -100,21 +101,28 @@ func TestTextWidthMatchesDrawn(t *testing.T) {
 	}
 }
 
-// Scrolls says what the drawing does: a picture that moves is one that needs the faster frames.
+// Scrolls says what the drawing does within one second: animated icons and blink change only on the
+// second, so only scrolling text moves inside a second.
 func TestScrollsAgreesWithTheDrawing(t *testing.T) {
 	for _, size := range []Size{Show5, Show8} {
 		for n := 1; n <= 24; n++ {
 			text := strings.Repeat("A", n)
 			for name, s := range map[string]Screen{
-				"message":        Message{Text: text},
-				"icon message":   Message{Text: text, Icon: "bell"},
-				"title":          Music{Source: "KXYZ 90.3 FM", Title: text},
-				"artist + title": Music{Source: "KXYZ", Title: text, Artist: text},
-				"long source":    Music{Source: text + " " + text, Title: "A"},
-				"info":           Info{Rows: []InfoRow{{Text: text}, {Icon: "sun", Text: text}}},
+				"message":         Message{Text: text},
+				"icon message":    Message{Text: text, Icon: "bell"},
+				"blink message":   Message{Text: text, Effect: EffectBlink},
+				"rainbow message": Message{Text: text, Effect: EffectRainbow},
+				"custom":          Custom{Text: text},
+				"icon custom":     Custom{Text: text, Icon: "charging"},
+				"blink custom":    Custom{Text: text, Effect: EffectBlink},
+				"gradient custom": Custom{Text: text, Color: color.RGBA{255, 0, 0, 255}, Color2: color.RGBA{0, 0, 255, 255}, Effect: EffectGradient},
+				"title":           Music{Source: "KXYZ 90.3 FM", Title: text},
+				"artist + title":  Music{Source: "KXYZ", Title: text, Artist: text},
+				"long source":     Music{Source: text + " " + text, Title: "A"},
+				"info":            Info{Rows: []InfoRow{{Text: text}, {Icon: "sun", Text: text}}},
 			} {
 				first, moves := Frame(size, s, 0), false
-				for ms := 200; ms <= 2000; ms += 200 {
+				for ms := 200; ms < 1000; ms += 200 {
 					moves = moves || !bytes.Equal(first.Pix, Frame(size, s, time.Duration(ms)*time.Millisecond).Pix)
 				}
 				if got := Scrolls(size, s); got != moves {
@@ -122,6 +130,127 @@ func TestScrollsAgreesWithTheDrawing(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestCustomScreen(t *testing.T) {
+	c := color.RGBA{40, 220, 60, 255}
+	short := Custom{Text: "OK", Icon: "check", Color: c, Progress: 0.5, HasProgress: true}
+	if Scrolls(Show5, short) {
+		t.Error("short custom screen should not scroll")
+	}
+	f := Frame(Show5, short, 0)
+	if got := f.RGBAAt(2, 29); got != c {
+		t.Errorf("progress start = %v, want %v", got, c)
+	}
+	if got := f.RGBAAt(61, 29); got != track {
+		t.Errorf("progress end = %v, want %v", got, track)
+	}
+	// Without HasProgress, row H-3 stays empty for short text.
+	noBar := Frame(Show5, Custom{Text: "OK", Color: c}, 0)
+	if noBar.RGBAAt(2, 29) != (color.RGBA{}) {
+		t.Error("unexpected bar drawn without HasProgress")
+	}
+}
+
+func TestEffects(t *testing.T) {
+	// Zero color with EffectNone must draw white, not rainbow.
+	plain := Frame(Show5, Message{Text: "AB"}, 0)
+	for y := 0; y < Show5.H; y++ {
+		for x := 0; x < Show5.W; x++ {
+			p := plain.RGBAAt(x, y)
+			if p.A != 0 && p != white {
+				t.Fatalf("zero color without effect drew %v at %d,%d, want white", p, x, y)
+			}
+		}
+	}
+	// Rainbow uses multiple colors from the rainbow list.
+	rb := Frame(Show5, Message{Text: "A°B", Effect: EffectRainbow}, 0)
+	seen := map[color.RGBA]bool{}
+	for y := 0; y < Show5.H; y++ {
+		for x := 0; x < Show5.W; x++ {
+			if p := rb.RGBAAt(x, y); p.A != 0 {
+				seen[p] = true
+			}
+		}
+	}
+	if len(seen) < 3 {
+		t.Errorf("rainbow drew only %d colors: %v", len(seen), seen)
+	}
+	// Gradient starts at Color and ends at Color2.
+	c1 := color.RGBA{255, 0, 0, 255}
+	c2 := color.RGBA{0, 0, 255, 255}
+	grad := Frame(Show5, Message{Text: "A°B", Color: c1, Color2: c2, Effect: EffectGradient}, 0)
+	hasC1, hasC2 := false, false
+	for y := 0; y < Show5.H; y++ {
+		for x := 0; x < Show5.W; x++ {
+			p := grad.RGBAAt(x, y)
+			if p == c1 {
+				hasC1 = true
+			}
+			if p == c2 {
+				hasC2 = true
+			}
+		}
+	}
+	if !hasC1 || !hasC2 {
+		t.Errorf("gradient missing endpoints: c1=%v c2=%v", hasC1, hasC2)
+	}
+	// Blink is on during even seconds and off during odd seconds.
+	bl := Message{Text: "HI", Color: c1, Effect: EffectBlink}
+	if Scrolls(Show5, bl) {
+		t.Error("blinking short text should not report Scrolls")
+	}
+	if lit(Frame(Show5, bl, 0)) == 0 || lit(Frame(Show5, bl, 800*time.Millisecond)) == 0 {
+		t.Error("blink should be visible during second 0")
+	}
+	if lit(Frame(Show5, bl, time.Second)) != 0 || lit(Frame(Show5, bl, 1800*time.Millisecond)) != 0 {
+		t.Error("blink should be off during second 1")
+	}
+	if lit(Frame(Show5, bl, 2*time.Second)) == 0 {
+		t.Error("blink should return during second 2")
+	}
+}
+
+func TestMessageProgressAndFlashBorder(t *testing.T) {
+	c := color.RGBA{255, 130, 0, 255}
+	m := Message{Text: "DRYER", Color: c, Progress: 1.0, HasProgress: true, Flash: true}
+	f := Frame(Show5, m, 0)
+	// Border on bottom row (y=31) and side edges (x=0, x=63).
+	if f.RGBAAt(0, 31) != c || f.RGBAAt(63, 31) != c {
+		t.Fatal("flash border missing")
+	}
+	// Progress bar sits at y=29, x=2..61.
+	if f.RGBAAt(2, 29) != c || f.RGBAAt(61, 29) != c {
+		t.Fatal("progress bar missing")
+	}
+	// Gap between progress bar and flash border stays dark.
+	if f.RGBAAt(1, 29) != (color.RGBA{}) || f.RGBAAt(62, 29) != (color.RGBA{}) || f.RGBAAt(10, 30) != (color.RGBA{}) {
+		t.Error("progress bar collides with flash border")
+	}
+}
+
+func TestHoldScrollRestInRender(t *testing.T) {
+	m := Message{Text: "A LONG HELD MESSAGE THAT SCROLLS ACROSS", Color: white, Hold: true}
+	pass := ScrollPass(Show5, m)
+	if pass <= 0 || pass >= time.Minute {
+		t.Fatalf("unexpected pass duration: %v", pass)
+	}
+	start := Frame(Show5, m, 0)
+	// Moves during first 60s.
+	if bytes.Equal(start.Pix, Frame(Show5, m, 500*time.Millisecond).Pix) {
+		t.Error("held message did not scroll in first minute")
+	}
+	// Rests at start from 60s to 120s.
+	if !bytes.Equal(start.Pix, Frame(Show5, m, 60*time.Second).Pix) || !bytes.Equal(start.Pix, Frame(Show5, m, 119*time.Second).Pix) {
+		t.Error("held message did not rest during second minute")
+	}
+	// Scrolls one pass at 120s, then rests again.
+	if bytes.Equal(start.Pix, Frame(Show5, m, 120*time.Second+500*time.Millisecond).Pix) {
+		t.Error("held message did not scroll at start of third minute")
+	}
+	if !bytes.Equal(start.Pix, Frame(Show5, m, 120*time.Second+pass).Pix) {
+		t.Error("held message did not rest after one pass")
 	}
 }
 
@@ -163,20 +292,122 @@ func TestFontsCoverASCII(t *testing.T) {
 
 func TestIcons(t *testing.T) {
 	seen := map[string]bool{}
-	for _, n := range Icons() {
-		if seen[n] {
-			t.Errorf("duplicate %q", n)
+	for _, ic := range iconList {
+		if seen[ic.name] {
+			t.Errorf("duplicate %q", ic.name)
 		}
-		seen[n] = true
+		seen[ic.name] = true
+		if len(ic.frames) < 1 || len(ic.frames) > 4 {
+			t.Errorf("%q has %d frames, want 1..4", ic.name, len(ic.frames))
+		}
+		for fi, fr := range ic.frames {
+			for ry, row := range fr {
+				if len(row) != 8 {
+					t.Errorf("%q frame %d row %d len %d, want 8", ic.name, fi, ry, len(row))
+				}
+				for rx := 0; rx < len(row); rx++ {
+					ch := row[rx]
+					if ch == '.' {
+						continue
+					}
+					if _, ok := iconPalette[ch]; !ok {
+						t.Errorf("%q frame %d (%d,%d): unknown palette letter %q", ic.name, fi, rx, ry, ch)
+					}
+				}
+			}
+		}
 		img := image.NewRGBA(image.Rect(0, 0, 8, 8))
-		if !drawIcon(img, n, 0, 0, 1) || lit(img) == 0 {
-			t.Errorf("%q does not draw", n)
+		if !drawIcon(img, ic.name, 0, 0, 1, 0) || lit(img) == 0 {
+			t.Errorf("%q frame 0 does not draw", ic.name)
 		}
 	}
-	for _, n := range []string{"sun", "cloud", "partly-cloudy", "rain", "snow", "storm", "fog", "moon", "wind", "thermometer", "drop", "bell", "music-note", "home", "light-bulb", "door", "lock", "warning", "info", "heart", "check", "battery"} {
+	wantAll := []string{
+		"sun", "cloud", "partly-cloudy", "rain", "snow", "storm", "fog", "moon", "wind",
+		"thermometer", "drop", "bell", "music-note", "home", "light-bulb", "door", "lock",
+		"warning", "info", "heart", "check", "battery", "charging", "washer", "calendar",
+		"mail", "phone", "timer", "car", "trash", "plant", "fire", "leak", "fan", "tv",
+		"robot-vacuum", "package",
+	}
+	for _, n := range wantAll {
 		if !seen[n] {
 			t.Errorf("missing icon %q", n)
 		}
+	}
+	wantAnim := []string{"rain", "snow", "storm", "wind", "sun", "bell", "washer", "heart", "music-note", "charging", "warning"}
+	for _, n := range wantAnim {
+		a := image.NewRGBA(image.Rect(0, 0, 8, 8))
+		b := image.NewRGBA(image.Rect(0, 0, 8, 8))
+		drawIcon(a, n, 0, 0, 1, 0)
+		drawIcon(b, n, 0, 0, 1, time.Second)
+		if bytes.Equal(a.Pix, b.Pix) {
+			t.Errorf("animated icon %q did not change from 0s to 1s", n)
+		}
+	}
+}
+
+func TestWeather16Icons(t *testing.T) {
+	want := []string{"sun", "partly-cloudy", "cloud", "rain", "snow", "storm", "fog", "moon", "wind"}
+	seen := map[string]bool{}
+	for _, ic := range weather16List {
+		if seen[ic.name] {
+			t.Errorf("duplicate weather16 %q", ic.name)
+		}
+		seen[ic.name] = true
+		if len(ic.frames) < 2 || len(ic.frames) > 4 {
+			t.Errorf("weather16 %q has %d frames, want 2..4", ic.name, len(ic.frames))
+		}
+		for fi, fr := range ic.frames {
+			for ry, row := range fr {
+				if len(row) != 16 {
+					t.Errorf("weather16 %q frame %d row %d len %d, want 16", ic.name, fi, ry, len(row))
+				}
+				for rx := 0; rx < len(row); rx++ {
+					ch := row[rx]
+					if ch == '.' {
+						continue
+					}
+					if _, ok := iconPalette[ch]; !ok {
+						t.Errorf("weather16 %q frame %d (%d,%d): unknown palette letter %q", ic.name, fi, rx, ry, ch)
+					}
+				}
+			}
+		}
+		// Distinct frames and still within a second.
+		a := image.NewRGBA(image.Rect(0, 0, 16, 16))
+		mid := image.NewRGBA(image.Rect(0, 0, 16, 16))
+		b := image.NewRGBA(image.Rect(0, 0, 16, 16))
+		if !drawWeather16(a, ic.name, 0, 0, 0) || lit(a) == 0 {
+			t.Errorf("weather16 %q frame 0 does not draw", ic.name)
+		}
+		drawWeather16(mid, ic.name, 0, 0, 800*time.Millisecond)
+		drawWeather16(b, ic.name, 0, 0, time.Second)
+		if !bytes.Equal(a.Pix, mid.Pix) {
+			t.Errorf("weather16 %q changed before 1s", ic.name)
+		}
+		if bytes.Equal(a.Pix, b.Pix) {
+			t.Errorf("weather16 %q did not animate at 1s", ic.name)
+		}
+	}
+	for _, n := range want {
+		if !seen[n] {
+			t.Errorf("missing weather16 %q", n)
+		}
+	}
+	// Info row 0 uses 16x16 weather art and animates only each second.
+	in := Info{Rows: []InfoRow{{Icon: "rain", Text: "55°"}}}
+	f0 := Frame(Show5, in, 0)
+	f800 := Frame(Show5, in, 800*time.Millisecond)
+	f1s := Frame(Show5, in, time.Second)
+	if !bytes.Equal(f0.Pix, f800.Pix) || bytes.Equal(f0.Pix, f1s.Pix) {
+		t.Error("info weather16 animation did not step on whole seconds")
+	}
+	// Clock small icon also steps only on whole seconds.
+	clk := Clock{Now: testNow, WeatherIcon: "rain", Temp: "55°"}
+	c0 := Frame(Show5, clk, 0)
+	c800 := Frame(Show5, clk, 800*time.Millisecond)
+	c1s := Frame(Show5, clk, time.Second)
+	if !bytes.Equal(c0.Pix, c800.Pix) || bytes.Equal(c0.Pix, c1s.Pix) {
+		t.Error("clock weather icon animation did not step on whole seconds")
 	}
 }
 
@@ -213,5 +444,34 @@ func BenchmarkPanel1280x800(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		Panel(dst, m)
+	}
+}
+
+func TestHoldScroll(t *testing.T) {
+	pass := 10 * time.Second
+	cases := []struct {
+		elapsed time.Duration
+		pass    time.Duration
+		scrollT time.Duration
+		moving  bool
+		until   time.Duration
+	}{
+		{5 * time.Second, 0, 0, false, 0},
+		{0, pass, 0, true, 60 * time.Second},
+		{45 * time.Second, pass, 45 * time.Second, true, 15 * time.Second},
+		{60 * time.Second, pass, 0, false, 60 * time.Second},
+		{90 * time.Second, pass, 0, false, 30 * time.Second},
+		{120 * time.Second, pass, 0, true, 10 * time.Second},
+		{125 * time.Second, pass, 5 * time.Second, true, 5 * time.Second},
+		{130 * time.Second, pass, 0, false, 60 * time.Second},
+		{192 * time.Second, pass, 2 * time.Second, true, 8 * time.Second},
+		{125 * time.Second, 90 * time.Second, 0, false, 205 * time.Second},
+		{335 * time.Second, 90 * time.Second, 5 * time.Second, true, 85 * time.Second},
+	}
+	for _, c := range cases {
+		st, mv, un := HoldScroll(c.elapsed, c.pass)
+		if st != c.scrollT || mv != c.moving || un != c.until {
+			t.Errorf("HoldScroll(%v, %v) = (%v, %v, %v), want (%v, %v, %v)", c.elapsed, c.pass, st, mv, un, c.scrollT, c.moving, c.until)
+		}
 	}
 }

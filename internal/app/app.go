@@ -24,10 +24,14 @@ const (
 	EntityDisplay   = "display"    // switch: the display is up
 	EntityQuickText = "quick_text" // text: whatever is written shows as a message
 	CmdMessage      = "message"
+	CmdPin          = "pin" // a message that stays until dismissed
 	CmdInfo         = "info"
 	CmdInfoClear    = "info_clear"
 	CmdMusic        = "music"
 	CmdDismiss      = "dismiss"
+	CmdScreen       = "screen"
+	CmdScreenClear  = "screen_clear"
+	CmdIndicator    = "indicator"
 
 	imageName   = "matrix"
 	maxInfoRows = 6
@@ -43,12 +47,13 @@ const (
 
 // The drawing, as variables so tests use a fake.
 var (
-	frameFn   = render.Frame
-	panelFn   = render.Panel
-	iconsFn   = render.Icons
-	scrollsFn = render.Scrolls
-	nowFn     = time.Now
-	jpegQuals = []int{80, 65, 50, 35}
+	frameFn      = render.Frame
+	panelFn      = render.Panel
+	iconsFn      = render.Icons
+	scrollsFn    = render.Scrolls
+	scrollPassFn = render.ScrollPass
+	nowFn        = time.Now
+	jpegQuals    = []int{80, 65, 50, 35}
 	// moveQuals are for a picture the next frame replaces at once: a smaller one is quicker to make,
 	// send and decode, and its loss does not show on moving LEDs.
 	moveQuals = []int{55, 35}
@@ -92,9 +97,13 @@ type App struct {
 	radio      addonapi.RadioState
 	pushed     pushedMusic
 	rows       [maxInfoRows]infoRow
+	screens    core.ScreenStore
+	indicators [3]indicator
 	rot        core.Rotator
-	avail      []core.Screen // the screens in the rotation at the last Step
-	nextShown  bool          // the Next arrow is lit: more than one screen, and no message up
+	avail      []core.Slot // the screens in the rotation at the last Step
+	curScreen  core.Screen
+	curValid   bool
+	nextShown  bool // the Next arrow is lit: more than one screen, and no message up
 	queue      core.Queue
 	visible    bool // the page is in view
 	forMessage bool // the page was opened for a message and closes when they are done
@@ -266,6 +275,7 @@ func (a *App) Screen(ctx context.Context, ev addonapi.ScreenEvent, now time.Time
 		if a.visible {
 			a.animStart, a.last = now, nil
 			a.retryWait, a.retryAt = 0, time.Time{}
+			a.curValid = false
 			a.rot.Restart(now)
 		} else {
 			// The owner left the page or a ring covered it: nothing is drawn, and messages wait no more.
@@ -297,7 +307,8 @@ func (a *App) move(now time.Time, dir int) {
 		a.queue.Dismiss()
 		return
 	}
-	a.rot.Step(now, a.avail, dir)
+	cur := a.rot.Step(now, a.avail, dir)
+	a.curScreen, a.curValid = cur, true
 	a.animStart, a.last = now, nil
 }
 
@@ -319,8 +330,8 @@ func (a *App) entity(ctx context.Context, c addonapi.EntityCommand, now time.Tim
 			a.setDisplayEntity(ctx, false)
 		}
 	case EntityQuickText:
-		text, _ := c.State.(string)
-		if strings.TrimSpace(text) != "" {
+		raw, _ := c.State.(string)
+		if text := core.CapText(raw, core.MaxTextLen); text != "" {
 			if err := a.push(ctx, core.Message{Text: text, Color: core.ParseColor("white", color.RGBA{})}, now); err != nil {
 				log.Printf("message: %v", err)
 			}
@@ -333,9 +344,9 @@ func (a *App) command(ctx context.Context, c addonapi.CommandEvent, now time.Tim
 	var err error
 	text := "ok"
 	switch c.Command {
-	case CmdMessage:
+	case CmdMessage, CmdPin:
 		var m core.Message
-		m, err = a.parseMessage(c.Args)
+		m, err = a.parseMessage(c.Args, c.Command == CmdPin)
 		if err == nil {
 			err = a.push(ctx, m, now)
 		}
@@ -346,7 +357,13 @@ func (a *App) command(ctx context.Context, c addonapi.CommandEvent, now time.Tim
 	case CmdMusic:
 		a.setMusic(c.Args, now)
 	case CmdDismiss:
-		a.queue.Dismiss() // Step sees it gone, and closes a page that was opened for it
+		a.queue.DismissName(strCap(c.Args, "name", core.MaxNameLen)) // Step sees it gone, and closes a page that was opened for it
+	case CmdScreen:
+		err = a.setScreen(c.Args, now)
+	case CmdScreenClear:
+		a.screens.Clear()
+	case CmdIndicator:
+		err = a.setIndicator(c.Args)
 	default:
 		err = fmt.Errorf("no command %q", c.Command)
 	}
@@ -365,24 +382,122 @@ func str(args map[string]any, k string) string {
 	return strings.TrimSpace(s)
 }
 
-func (a *App) parseMessage(args map[string]any) (core.Message, error) {
-	text := str(args, "text")
+func strCap(args map[string]any, k string, maxRunes int) string {
+	s, _ := args[k].(string)
+	return core.CapText(s, maxRunes)
+}
+
+// look is the color and effect of a message or a screen. Two colors with a comma between them are a
+// gradient: TECHO5 lets a command declare 8 arguments, so the second color has none of its own.
+func look(args map[string]any) (c1, c2 color.RGBA, effect string, err error) {
+	effect, err = core.ParseEffect(strCap(args, "effect", core.MaxEffectLen))
+	if err != nil {
+		return
+	}
+	white := core.ParseColor("white", color.RGBA{})
+	first, second, two := strings.Cut(strCap(args, "color", core.MaxColorsLen), ",")
+	c1, c2 = core.ParseColor(first, white), core.ParseColor(second, white)
+	if two && effect == core.EffectNone {
+		effect = core.EffectGradient
+	}
+	return
+}
+
+func (a *App) parseMessage(args map[string]any, hold bool) (core.Message, error) {
+	text := strCap(args, "text", core.MaxTextLen)
 	if text == "" {
 		return core.Message{}, fmt.Errorf("a message needs text")
 	}
+	c1, c2, eff, err := look(args)
+	if err != nil {
+		return core.Message{}, err
+	}
 	m := core.Message{
-		Text:  text,
-		Icon:  core.IconIfKnown(str(args, "icon"), a.has),
-		Color: core.ParseColor(str(args, "color"), core.ParseColor("white", color.RGBA{})),
-		Flash: core.ParseBool(args["flash"], false),
+		Name:   core.NormalizeName(strCap(args, "name", core.MaxNameLen)),
+		Text:   text,
+		Icon:   core.IconIfKnown(strCap(args, "icon", core.MaxIconLen), a.has),
+		Color:  c1,
+		Color2: c2,
+		Effect: eff,
+		Flash:  core.ParseBool(args["flash"], false),
+		Hold:   hold,
 	}
-	if n, ok := core.ParseNumber(args["seconds"]); ok && n > 0 {
-		m.Duration = core.Seconds(n, core.MinMessage, core.MaxMessage)
+	if p, ok := core.ParseProgress(args["progress"]); ok {
+		m.Progress, m.HasProgress = p, true
 	}
-	if n, ok := core.ParseNumber(args["repeat"]); ok {
-		m.Repeat = int(min(max(n, 1), core.MaxRepeat))
+	if !m.Hold {
+		if n, ok := core.ParseNumber(args["seconds"]); ok && n > 0 {
+			m.Duration = core.Seconds(n, core.MinMessage, core.MaxMessage)
+		}
+		if n, ok := core.ParseNumber(args["repeat"]); ok {
+			m.Repeat = int(min(max(n, 1), core.MaxRepeat))
+		}
 	}
 	return m, nil
+}
+
+func (a *App) setScreen(args map[string]any, now time.Time) error {
+	name := core.NormalizeName(strCap(args, "name", core.MaxNameLen))
+	if name == "" {
+		return fmt.Errorf("a screen needs a name")
+	}
+	text := strCap(args, "text", core.MaxTextLen)
+	if text == "" {
+		a.screens.Remove(name)
+		return nil
+	}
+	c1, c2, eff, err := look(args)
+	if err != nil {
+		return err
+	}
+	c := core.Custom{
+		Name:   name,
+		Text:   text,
+		Icon:   core.IconIfKnown(strCap(args, "icon", core.MaxIconLen), a.has),
+		Color:  c1,
+		Color2: c2,
+		Effect: eff,
+	}
+	if p, ok := core.ParseProgress(args["progress"]); ok {
+		c.Progress, c.HasProgress = p, true
+	}
+	if n, ok := core.ParseNumber(args["seconds"]); ok && n > 0 {
+		c.Duration = core.Seconds(n, core.MinRotate, core.MaxRotate)
+	}
+	if n, ok := core.ParseNumber(args["minutes"]); ok && n > 0 {
+		c.TTL = core.Minutes(n, core.MinScreenMinutes, core.MaxScreenMinutes)
+	}
+	changed, err := a.screens.Set(c, now)
+	if err != nil {
+		return err
+	}
+	// Reset scroll only when text changed so in-place updates keep both rotation time and scroll position.
+	if changed && a.visible && !a.showingMsg && a.curValid && a.curScreen == core.CustomScreen(name) {
+		a.animStart = now
+	}
+	return nil
+}
+
+func (a *App) setIndicator(args map[string]any) error {
+	n, ok := core.ParseNumber(args["corner"])
+	if !ok || math.IsInf(n, 0) || n < 1 || n > 3 || n != math.Trunc(n) {
+		return fmt.Errorf("corner is a whole number, 1 to 3")
+	}
+	cs := strCap(args, "color", core.MaxColorLen)
+	if cs == "" || strings.EqualFold(cs, "off") {
+		a.indicators[int(n)-1] = indicator{}
+		return nil
+	}
+	c := core.ParseColor(cs, color.RGBA{})
+	if c.A == 0 {
+		return fmt.Errorf("unknown color %q: use red, green, blue, yellow, orange, white, purple, pink, cyan, #rrggbb or off", cs)
+	}
+	a.indicators[int(n)-1] = indicator{
+		On:    true,
+		Color: c,
+		Blink: core.ParseBool(args["blink"], false),
+	}
+	return nil
 }
 
 // push queues a message and brings the page up if it is not.
@@ -407,23 +522,23 @@ func (a *App) setRow(args map[string]any) error {
 		return fmt.Errorf("row is a whole number, 1 to %d", maxInfoRows)
 	}
 	a.rows[int(n)-1] = infoRow{
-		Icon:  core.IconIfKnown(str(args, "icon"), a.has),
-		Text:  str(args, "text"),
-		Color: core.ParseColor(str(args, "color"), core.ParseColor("white", color.RGBA{})),
+		Icon:  core.IconIfKnown(strCap(args, "icon", core.MaxIconLen), a.has),
+		Text:  strCap(args, "text", core.MaxInfoText),
+		Color: core.ParseColor(strCap(args, "color", core.MaxColorLen), core.ParseColor("white", color.RGBA{})),
 	}
 	return nil
 }
 
 func (a *App) setMusic(args map[string]any, now time.Time) {
 	p := pushedMusic{
-		Source: str(args, "source"), Title: str(args, "title"), Artist: str(args, "artist"),
+		Source: strCap(args, "source", core.MaxSourceLen), Title: strCap(args, "title", core.MaxTrackLen), Artist: strCap(args, "artist", core.MaxTrackLen),
 		Progress: -1, Playing: core.ParseBool(args["playing"], true), At: now,
 	}
 	if p.Source == "" && p.Title == "" && p.Artist == "" {
 		p.Playing = false // nothing to show: no empty music screen
 	}
-	if n, ok := core.ParseNumber(args["progress"]); ok && n >= 0 {
-		p.Progress = min(n, 100) / 100
+	if prog, ok := core.ParseProgress(args["progress"]); ok {
+		p.Progress = prog
 	}
 	a.pushed = p
 }
@@ -484,19 +599,48 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	var (
 		scr      render.Screen
 		flash    bool
+		scroll   bool
 		t        time.Duration
 		deadline time.Time
 	)
 	if m, ok := a.queue.Current(now); ok {
 		a.showingMsg = true
 		a.nextShown = false
-		scr = render.Message{Text: m.Text, Icon: m.Icon, Color: m.Color, Flash: m.Flash}
-		flash = m.Flash
+		scr = render.Message{
+			Text:        m.Text,
+			Icon:        m.Icon,
+			Color:       m.Color,
+			Color2:      m.Color2,
+			Effect:      render.Effect(m.Effect),
+			Progress:    m.Progress,
+			HasProgress: m.HasProgress,
+			Flash:       m.Flash,
+			Hold:        m.Hold,
+		}
 		t = now.Sub(a.queue.Started())
 		deadline, _ = a.queue.Deadline()
+		flash = m.Flash
+		if m.Hold && m.Flash {
+			if flash = t < render.HoldBusy; flash {
+				deadline = now.Add(render.HoldBusy - t)
+			}
+		}
+		scroll = scrollsFn(a.matrix, scr)
+		if m.Hold && scroll {
+			var until time.Duration
+			_, scroll, until = render.HoldScroll(t, scrollPassFn(a.matrix, scr))
+			if until > 0 {
+				at := now.Add(until)
+				if deadline.IsZero() || at.Before(deadline) {
+					deadline = at
+				}
+			}
+		}
 	} else {
 		if a.showingMsg || a.forMessage {
 			a.showingMsg = false
+			a.animStart = now
+			a.curValid = false
 			a.rot.Restart(now)
 			if a.forMessage {
 				a.forMessage = false
@@ -508,24 +652,47 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 		}
 		rows := a.infoRows()
 		mus, playing := a.music(now)
-		avail := core.Available(a.set, len(rows), playing)
+		customs := a.screens.Active(now)
+		avail := core.Available(a.set, len(rows), playing, customs)
 		a.avail = avail
-		cur := a.rot.Update(now, avail, a.set.Rotate)
+		cur := a.rot.Update(now, avail)
+		if !a.curValid {
+			a.curScreen, a.curValid = cur, true
+		} else if cur != a.curScreen {
+			a.curScreen, a.animStart = cur, now
+		}
 		a.nextShown = len(avail) > 1
 		t = now.Sub(a.animStart)
 		if len(avail) > 1 {
-			deadline = a.rot.Deadline(a.set.Rotate)
+			deadline = a.rot.Deadline()
 		}
-		switch cur {
-		case core.Info:
+		if exp, ok := a.screens.NextExpiry(); ok && (deadline.IsZero() || exp.Before(deadline)) {
+			deadline = exp
+		}
+		switch cur.Kind {
+		case core.KindInfo:
 			scr = render.Info{Rows: rows}
-		case core.Music:
+		case core.KindMusic:
 			scr = mus
+		case core.KindCustom:
+			if cs, ok := a.screens.Get(cur.Name); ok {
+				scr = render.Custom{
+					Text:        cs.Text,
+					Icon:        cs.Icon,
+					Color:       cs.Color,
+					Color2:      cs.Color2,
+					Effect:      render.Effect(cs.Effect),
+					Progress:    cs.Progress,
+					HasProgress: cs.HasProgress,
+				}
+			} else {
+				scr = a.clock(now)
+			}
 		default:
 			scr = a.clock(now)
 		}
+		scroll = scrollsFn(a.matrix, scr)
 	}
-	scroll := scrollsFn(a.matrix, scr)
 	if !now.Before(a.retryAt) {
 		a.draw(ctx, scr, t, scroll || flash, now)
 	}
@@ -551,6 +718,7 @@ func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration, movi
 	if a.nextShown {
 		drawNext(m)
 	}
+	drawIndicators(m, a.indicators, now)
 	if a.lastSize == a.matrix && bytes.Equal(a.last, m.Pix) {
 		return // unchanged: nothing is drawn or sent
 	}
