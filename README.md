@@ -39,9 +39,10 @@ if you send it.
 ## Send a message
 
 The quickest way is the **Message** text entity in Home Assistant. Write something in it and it shows on
-the display. If the display was closed, it opens for the message and closes again after it.
+the display. The display has to be open: on TECHO5 v1.6.86 this entity can't open it.
 
-For an icon, a color or a flashing border, use the action. Replace `kitchen` with your device's name:
+The action can. If the display was closed, it opens for the message and closes again after it. It also
+takes an icon, a color or a flashing border. Replace `kitchen` with your device's name:
 
 ```yaml
 action: esphome.kitchen_addon_command
