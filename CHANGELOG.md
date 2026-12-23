@@ -4,7 +4,12 @@
 
 - 35 new icons: heating and cooling, computers, sound and games, money, and nine brands such as YouTube and
   Bitcoin. Some other words for them work too, like `ac`, `cpu` and `btc`.
-- A new page shows every built-in icon, moving, with a button that copies its name.
+- Large icons, 16 by 16. Set **Icon size** to **large (16x16)** for your messages, pinned messages and screens,
+  or write `washer,large` to get one just once. Small is still the default.
+- The music screen and the top row of the information screen always use the large icon.
+- Your own icons can be 16 by 16 too, with up to 3 pictures. The icon maker page has a switch for it. The icons
+  you already sent keep working.
+- A new page shows every built-in icon in both sizes, moving, with a button that copies its name.
 
 ## 0.4.0
 

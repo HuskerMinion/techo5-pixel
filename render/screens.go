@@ -96,7 +96,7 @@ func drawClock(img *image.RGBA, c Clock, t time.Duration) {
 	date := strings.ToUpper(c.Now.Format("Mon Jan 2"))
 	font5.draw(img, date, (W-font5.width(date))/2, oy+19, 1, amber, img.Bounds())
 	if c.WeatherIcon != "" {
-		drawIcon(img, c.WeatherIcon, 1, oy+24, 1, t)
+		drawIcon(img, c.WeatherIcon, 1, oy+24, false, t)
 	}
 	if c.Temp != "" {
 		font5.draw(img, c.Temp, 11, oy+26, 1, white, image.Rect(0, 0, 28, H))
@@ -113,8 +113,8 @@ func drawClock(img *image.RGBA, c Clock, t time.Duration) {
 	}
 }
 
-// drawInfo puts the first row large at the top (using 16x16 weather art when available), a divider,
-// then the other rows as small icon + text cells, three to a band.
+// drawInfo puts the first row large at the top, with a 16x16 icon, a divider, then the other rows as small
+// icon + text cells, three to a band.
 func drawInfo(img *image.RGBA, in Info, t time.Duration) {
 	W, H := img.Bounds().Dx(), img.Bounds().Dy()
 	if len(in.Rows) == 0 {
@@ -122,10 +122,7 @@ func drawInfo(img *image.RGBA, in Info, t time.Duration) {
 	}
 	r := in.Rows[0]
 	x := 2
-	if r.Icon != "" {
-		if _, mine := ownIcon(r.Icon); mine || !drawWeather16(img, r.Icon, 2, 2, t) {
-			drawIcon(img, r.Icon, 2, 2, 2, t)
-		}
+	if drawIcon(img, r.Icon, 2, 2, true, t) {
 		x = 22
 	}
 	big := font7.fit(r.Text, (W-x-1)/2)
@@ -146,8 +143,7 @@ func drawInfo(img *image.RGBA, in Info, t time.Duration) {
 		}
 		cx, cy := 1+(i%3)*22, bandY[i/3]
 		tx := cx
-		if row.Icon != "" {
-			drawIcon(img, row.Icon, cx, cy, 1, t)
+		if drawIcon(img, row.Icon, cx, cy, false, t) {
 			tx = cx + 9
 		}
 		clip := image.Rect(0, 0, cx+22, H)
@@ -178,7 +174,7 @@ func drawMusic(img *image.RGBA, m Music, t time.Duration, pos int) {
 	W, H := img.Bounds().Dx(), img.Bounds().Dy()
 	oy := (H - 32) / 2
 	head, sub, _ := musicLines(m)
-	drawIcon(img, "music-note", 2, oy+2, 2, t)
+	drawIcon(img, "music-note", 2, oy+2, true, t)
 	font7.draw(img, font7.fit(head, W-23), 22, oy+3, 1, purple, img.Bounds())
 	font5.draw(img, font5.fit(sub, W-23), 22, oy+12, 1, gray, img.Bounds())
 	l, _ := lineOf(Size{W, H}, m)
@@ -224,6 +220,17 @@ func effectColor(s string, c1, c2 color.RGBA, eff Effect, t time.Duration) (func
 	}
 }
 
+// iconX is where the icon of a message or a screen begins, clear of a flashing border.
+const iconX = 3
+
+// iconSide is how many LEDs an icon is along each side.
+func iconSide(large bool) int {
+	if large {
+		return 16
+	}
+	return 8
+}
+
 func drawMessage(img *image.RGBA, m Message, t time.Duration, pos int) {
 	W, H := img.Bounds().Dx(), img.Bounds().Dy()
 	c := orWhite(m.Color)
@@ -231,9 +238,7 @@ func drawMessage(img *image.RGBA, m Message, t time.Duration, pos int) {
 	if m.HasProgress {
 		ch = H - 4
 	}
-	if m.Icon != "" {
-		drawIcon(img, m.Icon, 3, (ch-8)/2, 1, t)
-	}
+	drawIcon(img, m.Icon, iconX, (ch-iconSide(m.Large))/2, m.Large, t)
 	l, _ := lineOf(Size{W, H}, m)
 	l.draw(img, l.colors(t), pos)
 	if m.HasProgress {
@@ -256,9 +261,7 @@ func drawCustom(img *image.RGBA, v Custom, t time.Duration, pos int) {
 	if v.HasProgress {
 		ch = H - 4
 	}
-	if v.Icon != "" {
-		drawIcon(img, v.Icon, 3, (ch-8)/2, 1, t)
-	}
+	drawIcon(img, v.Icon, iconX, (ch-iconSide(v.Large))/2, v.Large, t)
 	l, _ := lineOf(Size{W, H}, v)
 	l.draw(img, l.colors(t), pos)
 	if v.HasProgress {

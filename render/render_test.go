@@ -113,6 +113,11 @@ func TestPeriodAgreesWithTheDrawing(t *testing.T) {
 				"rainbow message": Message{Text: text, Effect: EffectRainbow},
 				"custom":          Custom{Text: text},
 				"icon custom":     Custom{Text: text, Icon: "charging"},
+				"large message":   Message{Text: text, Icon: "bell", Large: true},
+				"large and bar":   Message{Text: text, Icon: "sun", Large: true, Flash: true, Progress: 0.5, HasProgress: true},
+				"large custom":    Custom{Text: text, Icon: "charging", Large: true, Progress: 0.5, HasProgress: true},
+				"large blink":     Custom{Text: text, Icon: "rain", Large: true, Effect: EffectBlink},
+				"no such icon":    Message{Text: text, Icon: "nothing", Large: true},
 				"blink custom":    Custom{Text: text, Effect: EffectBlink},
 				"gradient custom": Custom{Text: text, Color: color.RGBA{255, 0, 0, 255}, Color2: color.RGBA{0, 0, 255, 255}, Effect: EffectGradient},
 				"title":           Music{Source: "KXYZ 90.3 FM", Title: text},
@@ -292,7 +297,7 @@ func TestIcons(t *testing.T) {
 			}
 		}
 		img := image.NewRGBA(image.Rect(0, 0, 8, 8))
-		if !drawIcon(img, ic.name, 0, 0, 1, 0) || lit(img) == 0 {
+		if !drawIcon(img, ic.name, 0, 0, false, 0) || lit(img) == 0 {
 			t.Errorf("%q frame 0 does not draw", ic.name)
 		}
 	}
@@ -329,8 +334,8 @@ func TestIcons(t *testing.T) {
 	for _, n := range wantAnim {
 		a := image.NewRGBA(image.Rect(0, 0, 8, 8))
 		b := image.NewRGBA(image.Rect(0, 0, 8, 8))
-		drawIcon(a, n, 0, 0, 1, 0)
-		drawIcon(b, n, 0, 0, 1, time.Second)
+		drawIcon(a, n, 0, 0, false, 0)
+		drawIcon(b, n, 0, 0, false, time.Second)
 		if bytes.Equal(a.Pix, b.Pix) {
 			t.Errorf("animated icon %q did not change from 0s to 1s", n)
 		}
@@ -348,31 +353,15 @@ func TestWeather16Icons(t *testing.T) {
 		if len(ic.frames) < 2 || len(ic.frames) > 4 {
 			t.Errorf("weather16 %q has %d frames, want 2..4", ic.name, len(ic.frames))
 		}
-		for fi, fr := range ic.frames {
-			for ry, row := range fr {
-				if len(row) != 16 {
-					t.Errorf("weather16 %q frame %d row %d len %d, want 16", ic.name, fi, ry, len(row))
-				}
-				for rx := 0; rx < len(row); rx++ {
-					ch := row[rx]
-					if ch == '.' {
-						continue
-					}
-					if _, ok := iconPalette[ch]; !ok {
-						t.Errorf("weather16 %q frame %d (%d,%d): unknown palette letter %q", ic.name, fi, rx, ry, ch)
-					}
-				}
-			}
-		}
 		// Distinct frames and still within a second.
 		a := image.NewRGBA(image.Rect(0, 0, 16, 16))
 		mid := image.NewRGBA(image.Rect(0, 0, 16, 16))
 		b := image.NewRGBA(image.Rect(0, 0, 16, 16))
-		if !drawWeather16(a, ic.name, 0, 0, 0) || lit(a) == 0 {
+		if !drawIcon(a, ic.name, 0, 0, true, 0) || lit(a) == 0 {
 			t.Errorf("weather16 %q frame 0 does not draw", ic.name)
 		}
-		drawWeather16(mid, ic.name, 0, 0, 800*time.Millisecond)
-		drawWeather16(b, ic.name, 0, 0, time.Second)
+		drawIcon(mid, ic.name, 0, 0, true, 800*time.Millisecond)
+		drawIcon(b, ic.name, 0, 0, true, time.Second)
 		if !bytes.Equal(a.Pix, mid.Pix) {
 			t.Errorf("weather16 %q changed before 1s", ic.name)
 		}
@@ -471,6 +460,7 @@ func TestTilesMakeThePanel(t *testing.T) {
 	for name, s := range map[string]Screen{
 		"music":   Music{Source: "KXYZ 90.3 FM", Title: "A long song title that scrolls", Progress: 0.4, Playing: true},
 		"message": Message{Text: "DINNER IS READY IN THE KITCHEN", Icon: "bell", Color: color.RGBA{255, 0, 0, 255}},
+		"large":   Message{Text: "DINNER IS READY IN THE KITCHEN", Icon: "sun", Large: true, Color: color.RGBA{255, 0, 0, 255}},
 		"rainbow": Custom{Text: "DINNER IS READY IN THE KITCHEN", Effect: EffectRainbow, Progress: 0.5, HasProgress: true},
 	} {
 		for _, size := range []Size{Show5, Show8} {

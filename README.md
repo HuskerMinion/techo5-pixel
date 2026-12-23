@@ -52,8 +52,8 @@ or swipe left and right. The arrow is hidden while text scrolls, and swiping sti
 | Music | The station, title and artist, while something plays |
 | Custom screens | Up to 8 screens you push, in the order first sent |
 
-The weather is the device's own forecast. The information screen shows animated 16 by 16 weather art in
-its large first tile, and the clock shows the animated 8 by 8 icon. Music comes from the device's own
+The weather is the device's own forecast. The information screen shows a large weather icon in its first
+tile, and the clock shows a small one. Music comes from the device's own
 radio, or from Home Assistant if you send it.
 
 ![The information screen](docs/info-show5.png)
@@ -81,7 +81,7 @@ data:
 | --- | --- |
 | `text` | The words, up to 200 characters. This one is required. |
 | `name` | Optional name, up to 32 characters. Replaces a showing or waiting message with the same name. |
-| `icon` | One of the icons below |
+| `icon` | One of the icons below. Add `,large` or `,small` for its [size](#icon-size), like `washer,large`. |
 | `color` | red, green, blue, yellow, orange, white, purple, pink, cyan or `#rrggbb`. Two with a comma, like `orange,blue`, make a gradient. |
 | `effect` | `rainbow` or `blink` |
 | `flash` | `true` for a flashing border |
@@ -138,7 +138,7 @@ data:
 | --- | --- |
 | `name` | Required name, up to 32 characters. Compared trimmed and case-insensitively. |
 | `text` | The words, up to 200 characters. Send empty text to remove the screen. |
-| `icon` | One of the icons below |
+| `icon` | One of the icons below. Add `,large` or `,small` for its [size](#icon-size), like `washer,large`. |
 | `color` | Text and bar color. Two with a comma make a gradient. |
 | `effect` | `rainbow` or `blink` |
 | `progress` | Optional bar near the bottom, 0 to 100 |
@@ -227,15 +227,39 @@ Some other words work too, like `refrigerator`, `bicycle`, `airplane`, `pill`, `
 
 Rain, snow, storm, wind, sun, bell, washer, heart, music-note, charging, warning, partly-cloudy, fog,
 moon, phone, timer, fire, leak, fan, robot-vacuum, dishwasher, dryer, coffee, shower, doorbell, cake,
-alarm, air-conditioner, radiator, heat-pump, robot-mower, inverter and server animate once per second. The
-weather icons also have animated 16 by 16 versions for the information screen.
+alarm, air-conditioner, radiator, heat-pump, robot-mower, inverter and server animate once per second.
+
+### Icon size
+
+Icons come in two sizes, with the same names: small is 8 by 8 LEDs and large is 16 by 16. Messages, pinned
+messages and custom screens use small ones. To use large ones, set **Icon size** to **large (16x16)** on the
+setup page.
+
+To choose for one message only, write the size after the icon's name. This wins over the setting:
+
+```yaml
+action: esphome.kitchen_addon_command
+data:
+  addon: techo5-pixel
+  command: message
+  args: '{"text": "Washer done", "icon": "washer,large"}'
+```
+
+Beside a large icon there is room for about 6 letters before the text scrolls. Beside a small one it is 8.
+
+| Where | Size |
+| --- | --- |
+| Messages, pinned messages, custom screens | Your choice |
+| Top row of the information screen, music screen | Always large |
+| Weather on the clock, small tiles of the information screen | Always small |
 
 ### Make your own icons
 
-You can draw an icon, or load an 8 by 8 picture of your own.
+You can draw an icon, or load a picture of your own.
 
 1. Open the [icon maker](https://huskerminion.github.io/techo5-pixel/icon-maker.html) in your browser.
-2. Draw the icon, or load a PNG or a GIF. An icon can have up to 8 pictures, shown one second each.
+2. Choose small or large. Then draw the icon, or load a PNG or a GIF. A small icon can have up to 8 pictures
+   and a large one up to 3, shown one second each.
 3. Give it a name, and copy the action it writes.
 4. In Home Assistant, open **Developer Tools**, then **Actions**. Paste it in YAML mode and press **Perform action**.
 
@@ -251,7 +275,9 @@ data:
 
 | Good to know | |
 | --- | --- |
-| How many | Up to 32 on each Show, in up to 16 colors each |
+| How many | Up to 32 on each Show, both sizes together, in up to 16 colors each |
+| A small one of yours where a large one is asked for | It is doubled |
+| A large one of yours in a small place | It is not made smaller. You get the small built-in icon of that name, or no icon. For a message, write `my-icon,large`. |
 | Change one | Send it again with the same name |
 | Delete one | Send `icon` with its `name` and no `picture` |
 | Replace a built-in icon | Use its name. Delete yours to get the built-in one back. |
@@ -260,7 +286,8 @@ data:
 Only load pictures you made or may use.
 
 You can also write one by hand. `picture` is the colors, a `|`, then 64 pixels, row by row. A dot is off,
-and spaces are skipped. Add another `|` and 64 more pixels for each further picture.
+and spaces are skipped. A large icon has 256 pixels, 16 rows of 16. Add another `|` and as many pixels again
+for each further picture. All of it can be up to 1024 characters.
 
 ```yaml
 action: esphome.kitchen_addon_command
@@ -283,6 +310,7 @@ These are on the add-on's card on the setup page.
 | Information screen | on |
 | Music screen | in the rotation. It can also be off, or priority while playing. |
 | Pixel shape | round. It can also be square. |
+| Icon size | small (8x8). It can also be large (16x16). |
 
 ## Home Assistant entities
 

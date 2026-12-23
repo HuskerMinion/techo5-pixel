@@ -3,6 +3,7 @@ package core
 import (
 	"image/color"
 	"math"
+	"strings"
 	"testing"
 	"time"
 )
@@ -485,5 +486,43 @@ func TestOtherWordsForIcons(t *testing.T) {
 		if got := IconIfKnown(in, has); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestIconSize(t *testing.T) {
+	for v, want := range map[any]bool{nil: false, "": false, "small (8x8)": false, "large (16x16)": true, " Large ": true, "16x16": true, "huge": false, true: false, 16.0: false} {
+		if got := ParseSettings(map[string]any{KeyIconSize: v}).LargeIcons; got != want {
+			t.Errorf("%v: large %v", v, got)
+		}
+	}
+	has := func(n string) bool { return n == "washer" || n == "a,b" || n == "light-bulb" }
+	for in, want := range map[string]IconChoice{
+		"":                       {},
+		"washer":                 {Name: "washer"},
+		"washer,large":           {Name: "washer", Sized: true, Large: true},
+		"Washing Machine, 16x16": {Name: "washer", Sized: true, Large: true},
+		"light bulb , Small":     {Name: "light-bulb", Sized: true},
+		"washer,8x8":             {Name: "washer", Sized: true},
+		"washer,":                {Name: "washer"},
+		"a,b":                    {Name: "a,b"},
+		"a,b,large":              {Name: "a,b", Sized: true, Large: true},
+		"nothing,large":          {Sized: true, Large: true},
+		"nothing":                {},
+	} {
+		if got, err := ParseIcon(in, has); err != nil || got != want {
+			t.Errorf("%q: %+v %v", in, got, err)
+		}
+	}
+	if _, err := ParseIcon("washer,huge", has); err == nil {
+		t.Error("a size there is not was taken")
+	}
+	// What was asked for wins over the setting, either way.
+	for _, def := range []bool{false, true} {
+		if (IconChoice{}).IsLarge(def) != def || !(IconChoice{Sized: true, Large: true}).IsLarge(def) || (IconChoice{Sized: true}).IsLarge(def) {
+			t.Errorf("with the setting %v", def)
+		}
+	}
+	if n := strings.Repeat("n", MaxIconLen) + ",16x16"; len(n) > MaxIconArg {
+		t.Error("the longest name and its size do not fit the argument")
 	}
 }

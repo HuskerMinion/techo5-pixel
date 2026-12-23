@@ -9,16 +9,19 @@ import (
 	"time"
 )
 
-var blank = strings.Repeat(".", 64)
+var (
+	blank   = strings.Repeat(".", 64)
+	blank16 = strings.Repeat(".", 256)
+)
 
 const heart = "r=ff3040|.rr..rr.,rrrrrrrr,rrrrrrrr,rrrrrrrr,.rrrrrr.,..rrrr..,...rr...,........"
 
 func TestParsePicture(t *testing.T) {
 	f, err := ParsePicture(heart)
-	if err != nil || len(f) != 1 || f[0][0].A != 0 || f[0][1].R != 0xff || f[0][1].G != 0x30 || f[0][1].A != 255 {
+	if err != nil || f.Side != 8 || len(f.Frames) != 1 || f.Frames[0][0].A != 0 || f.Frames[0][1].R != 0xff || f.Frames[0][1].G != 0x30 || f.Frames[0][1].A != 255 {
 		t.Fatalf("%v %v", f, err)
 	}
-	if f, err = ParsePicture("a=#00FF00, B=0000ff | a" + blank[1:] + " |\n B" + blank[1:] + "|"); err != nil || len(f) != 2 || f[0][0].G != 255 || f[1][0].B != 255 {
+	if f, err = ParsePicture("a=#00FF00, B=0000ff | a" + blank[1:] + " |\n B" + blank[1:] + "|"); err != nil || len(f.Frames) != 2 || f.Frames[0][0].G != 255 || f.Frames[1][0].B != 255 {
 		t.Fatalf("two frames: %v %v", f, err)
 	}
 	for name, bad := range map[string]string{
@@ -36,6 +39,8 @@ func TestParsePicture(t *testing.T) {
 		"too many frames": "r=ff3040" + strings.Repeat("|"+blank, 9),
 		"too long":        "r=ff3040|" + blank + strings.Repeat(" ", 1024),
 		"not ascii":       "é=ff3040|" + blank,
+		"two sizes":       "r=ff3040|" + blank + "|" + blank16,
+		"between sizes":   "r=ff3040|" + blank + blank,
 	} {
 		if f, err := ParsePicture(bad); err == nil {
 			t.Errorf("%s was taken: %v", name, f)
@@ -48,6 +53,14 @@ func TestParsePicture(t *testing.T) {
 	}
 	if s := strings.Join(most, " ") + strings.Repeat("|"+blank, 8); len(s) > MaxPictureLen {
 		t.Errorf("16 colors and 8 frames are %d characters", len(s))
+	}
+	// At 16x16 that is 3 frames, as the icon page has it. A fourth does not fit even with one color.
+	f, err = ParsePicture(strings.Join(most, " ") + strings.Repeat("|"+blank16, 3))
+	if err != nil || f.Side != 16 || len(f.Frames) != 3 || len(f.Frames[2]) != 256 {
+		t.Errorf("16 colors and 3 large frames: %d of %d, %v", len(f.Frames), f.Side, err)
+	}
+	if _, err := ParsePicture("a=ff3040" + strings.Repeat("|"+blank16, 4)); err == nil {
+		t.Error("4 large frames were taken")
 	}
 }
 
@@ -141,5 +154,40 @@ func TestOwnIconsWriteLittle(t *testing.T) {
 	_, _ = o.Set("x", heart)
 	if err := o.Save(now, false); err == nil || !o.Has("x") {
 		t.Error("no error, or the icon is gone")
+	}
+}
+
+// The file as 0.4.0 wrote it, with 8x8 icons only, and one with both sizes.
+func TestIconsSavedBy040(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, ownIconsFile)
+	const saved = `{"my-heart":"r=ff3040|.rr..rr. rrrrrrrr rrrrrrrr rrrrrrrr .rrrrrr. ..rrrr.. ...rr... ........","two":"a=00ff00 b=0000ff|` +
+		`aaaaaaaabbbbbbbbaaaaaaaabbbbbbbbaaaaaaaabbbbbbbbaaaaaaaabbbbbbbb|bbbbbbbbaaaaaaaabbbbbbbbaaaaaaaabbbbbbbbaaaaaaaabbbbbbbbaaaaaaaa"}`
+	if err := os.WriteFile(p, []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o, err := LoadOwnIcons(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := o.All()
+	if h, two := all["my-heart"], all["two"]; len(all) != 2 || h.Side != 8 || h.Frames[0][1].R != 0xff || two.Side != 8 || len(two.Frames) != 2 || two.Frames[1][0].B != 0xff {
+		t.Fatalf("%v", all)
+	}
+	// Reading them writes nothing.
+	if err := o.Save(time.Unix(1e9, 0), true); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != saved {
+		t.Error("the file was written")
+	}
+	if ch, err := o.Set("big", "r=ff3040|r"+blank16[1:]); !ch || err != nil {
+		t.Fatal(ch, err)
+	}
+	if err := o.Save(time.Unix(1e9, 0), false); err != nil {
+		t.Fatal(err)
+	}
+	if o, err = LoadOwnIcons(dir); err != nil || len(o.All()) != 3 || o.All()["big"].Side != 16 {
+		t.Error("both sizes together:", err)
 	}
 }

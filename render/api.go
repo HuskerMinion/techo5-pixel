@@ -59,6 +59,7 @@ type Music struct {
 type Message struct {
 	Text        string
 	Icon        string // from Icons(), "" for none
+	Large       bool   // the icon is 16x16, not 8x8
 	Color       color.RGBA
 	Color2      color.RGBA // second color for EffectGradient
 	Effect      Effect
@@ -72,6 +73,7 @@ type Message struct {
 type Custom struct {
 	Text        string
 	Icon        string // from Icons(), "" for none
+	Large       bool   // the icon is 16x16, not 8x8
 	Color       color.RGBA
 	Color2      color.RGBA // second color for EffectGradient
 	Effect      Effect
@@ -126,8 +128,13 @@ func Cells(matrix *image.RGBA, r image.Rectangle, pitch int, shape Shape) *image
 	return cells(matrix, r, pitch, shape)
 }
 
-// Icons is the names of the built-in 8x8 icons.
+// Icons is the names of the built-in icons.
 func Icons() []string { return icons() }
 
-// BuiltIn is the pictures of a built-in icon, or nil for a name that is not one.
-func BuiltIn(name string) Art { return builtIn(name) }
+// HasIcon is whether there is an icon of name, built in or given to SetOwn, for a place of 16x16 LEDs
+// (large) or 8x8. Every icon there is has one for a large place.
+func HasIcon(name string, large bool) bool { return hasIcon(name, large) }
+
+// BuiltIn is the pictures of a built-in icon at 16x16 (large) or 8x8. It has no frames for a name that is
+// not one, or that has no 16x16 drawing yet.
+func BuiltIn(name string, large bool) Art { return builtIn(name, large) }

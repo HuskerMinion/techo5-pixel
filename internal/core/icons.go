@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"maps"
 	"strings"
 )
@@ -118,6 +119,42 @@ var iconNames = map[string]string{
 
 // IconWords is the other words for icons, with the names they stand for.
 func IconWords() map[string]string { return maps.Clone(iconNames) }
+
+// IconChoice is an icon and the size asked for it.
+type IconChoice struct {
+	Name  string
+	Sized bool // Large was asked for, or small: the setting does not count
+	Large bool
+}
+
+// IsLarge is whether the icon is a large one, with def the setting's word.
+func (c IconChoice) IsLarge(def bool) bool {
+	if c.Sized {
+		return c.Large
+	}
+	return def
+}
+
+// ParseIcon reads an icon that may have a size after a comma, like "washer,large". TECHO5 lets a command
+// declare 8 arguments, and message and screen have them all, so the size has none of its own. An icon that
+// has does not know has no name.
+func ParseIcon(s string, has func(string) bool) (IconChoice, error) {
+	s = CapText(s, MaxIconArg)
+	if name := IconIfKnown(s, has); name != "" {
+		return IconChoice{Name: name}, nil // the owner's own may have a comma in its name
+	}
+	i := strings.LastIndexByte(s, ',')
+	if i < 0 {
+		return IconChoice{}, nil
+	}
+	c := IconChoice{Name: IconIfKnown(s[:i], has)}
+	if size := strings.TrimSpace(s[i+1:]); size != "" {
+		if c.Large, c.Sized = ParseIconSize(size); !c.Sized {
+			return IconChoice{}, fmt.Errorf("unknown icon size %q: use small or large", size)
+		}
+	}
+	return c, nil
+}
 
 // IconIfKnown returns the icon of name, or of another word for it, when has accepts it, or "".
 func IconIfKnown(name string, has func(string) bool) string {

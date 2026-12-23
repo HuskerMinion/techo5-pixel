@@ -21,6 +21,7 @@ const (
 	KeyMusic       = "music"
 	KeyShape       = "pixel_shape"
 	KeyMessageSecs = "message_seconds"
+	KeyIconSize    = "icon_size"
 )
 
 // Limits and defaults.
@@ -41,6 +42,7 @@ const (
 	MaxSourceLen = 64
 	MaxTrackLen  = 128
 	MaxIconLen   = 32
+	MaxIconArg   = 40 // an icon, a comma and its size
 	MaxColorLen  = 16
 	MaxColorsLen = 32 // two colors and a comma
 	MaxEffectLen = 16
@@ -75,6 +77,23 @@ const (
 	ShapeSquare = "square"
 )
 
+// Icon sizes, as the setting's choices say them.
+const (
+	IconSmall = "small (8x8)"
+	IconLarge = "large (16x16)"
+)
+
+// ParseIconSize reads an icon size: small or 8x8, large or 16x16, or one of the setting's choices.
+func ParseIconSize(s string) (large, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "small", "8x8", IconSmall:
+		return false, true
+	case "large", "16x16", IconLarge:
+		return true, true
+	}
+	return false, false
+}
+
 // Settings are the owner's settings, parsed and held to their limits.
 type Settings struct {
 	Rotate      time.Duration
@@ -84,6 +103,7 @@ type Settings struct {
 	Music       string
 	Square      bool // square pixels, not round ones
 	MessageDur  time.Duration
+	LargeIcons  bool // 16x16 icons in messages and screens, not 8x8 ones
 }
 
 // DefaultSettings is what an add-on with no saved settings runs on.
@@ -125,6 +145,9 @@ func ParseSettings(v map[string]any) Settings {
 	}
 	if str, ok := v[KeyShape].(string); ok {
 		s.Square = strings.TrimSpace(str) == ShapeSquare
+	}
+	if str, ok := v[KeyIconSize].(string); ok {
+		s.LargeIcons, _ = ParseIconSize(str)
 	}
 	return s
 }

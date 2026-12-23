@@ -1,13 +1,14 @@
 package render
 
-import (
-	"image"
-	"time"
-)
-
 type namedIcon16 struct {
 	name   string
 	frames [][16]string
+}
+
+// icon16Lists is the built-in icons drawn at 16x16, a list for each group of them. An icon in none of them
+// is its 8x8 one doubled.
+var icon16Lists = [][]namedIcon16{
+	weather16List,
 }
 
 var weather16List = []namedIcon16{
@@ -533,25 +534,4 @@ var weather16List = []namedIcon16{
 			"................",
 		},
 	}},
-}
-
-// drawWeather16 paints a 16x16 animated weather icon with its top left at x,y for time t.
-func drawWeather16(img *image.RGBA, name string, x, y int, t time.Duration) bool {
-	for _, ic := range weather16List {
-		if ic.name != name {
-			continue
-		}
-		rows := ic.frames[iconFrame(t, len(ic.frames))]
-		for ry, row := range rows {
-			for rx := 0; rx < 16 && rx < len(row); rx++ {
-				c, ok := iconPalette[row[rx]]
-				if !ok {
-					continue
-				}
-				img.SetRGBA(x+rx, y+ry, c)
-			}
-		}
-		return true
-	}
-	return false
 }

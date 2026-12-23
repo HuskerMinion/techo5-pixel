@@ -48,6 +48,9 @@ func main() {
 		{"message-blink", render.Message{Text: "ALERT", Icon: "warning", Color: red, Effect: render.EffectBlink}, 0},
 		{"custom", render.Custom{Text: "72%", Icon: "charging", Color: green, Progress: 0.72, HasProgress: true}, 2 * time.Second},
 		{"custom-gradient", render.Custom{Text: "SOLAR", Icon: "sun", Color: orange, Color2: blue, Effect: render.EffectGradient}, time.Second},
+		{"message-large", render.Message{Text: "WASHER", Icon: "washer", Large: true, Color: orange, Flash: true}, 0},
+		{"message-large-scroll", render.Message{Text: "RAIN IN TEN MINUTES", Icon: "rain", Large: true, Color: cyan}, 0},
+		{"custom-large", render.Custom{Text: "72%", Icon: "charging", Large: true, Color: green, Progress: 0.72, HasProgress: true}, 2 * time.Second},
 	}
 	sizes := []struct {
 		name string
@@ -81,18 +84,18 @@ func main() {
 		}
 	}
 	write(filepath.Join(*out, "icons.png"), 960, rows*8*15, m)
-	// 16x16 weather sheet: 4 columns x 3 rows.
-	weatherNames := []string{"sun", "partly-cloudy", "cloud", "rain", "snow", "storm", "fog", "moon", "wind"}
-	wm := image.NewRGBA(image.Rect(0, 0, 64, 48))
-	for i, n := range weatherNames {
+	// The same at 16x16, 4 per row.
+	rows = (len(names) + 3) / 4
+	m = image.NewRGBA(image.Rect(0, 0, 64, rows*16))
+	for i, n := range names {
 		one := render.Frame(render.Show5, render.Info{Rows: []render.InfoRow{{Icon: n}}}, 0)
 		for y := 0; y < 16; y++ {
 			for x := 0; x < 16; x++ {
-				wm.Set(x+(i%4)*16, y+(i/4)*16, one.At(x+2, y+2))
+				m.Set(x+(i%4)*16, y+(i/4)*16, one.At(x+2, y+2))
 			}
 		}
 	}
-	write(filepath.Join(*out, "weather16.png"), 960, 720, wm)
+	write(filepath.Join(*out, "icons16.png"), 960, rows*16*15, m)
 }
 
 func paintDot(img *image.RGBA, x, y int, c color.RGBA) {

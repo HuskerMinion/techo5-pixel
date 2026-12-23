@@ -15,9 +15,10 @@ main { max-width:860px; margin:0 auto; padding:24px 16px 48px; }
 h1 { font-size:26px; margin:0 0 4px; }
 p { margin:0 0 12px; } a { color:var(--accent); } .soft { color:var(--soft); font-size:14px; }
 .f { display:block; } .f input { display:block; width:100%; font:inherit; margin-top:4px; padding:7px 10px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; }
-#icons { list-style:none; margin:16px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; }
+#icons { list-style:none; margin:16px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(184px,1fr)); gap:12px; }
 #icons li { display:flex; flex-direction:column; align-items:center; text-align:center; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 8px; }
 #icons li[hidden] { display:none; }
+#icons .two { display:flex; gap:6px; }
 #icons canvas { width:80px; height:80px; padding:8px; image-rendering:pixelated; background:#0a0c10; border-radius:8px; }
 #icons b { margin-top:8px; font-weight:600; overflow-wrap:anywhere; }
 #icons .soft { font-size:13px; line-height:1.35; margin-bottom:8px; overflow-wrap:anywhere; }
@@ -27,8 +28,10 @@ button.b { font:inherit; font-size:14px; border:1px solid var(--line); backgroun
 <body>
 <main>
 <h1>Pixel display icons</h1>
-<p>Every icon that is built in. Copy a name and use it as <code>icon</code> in Home Assistant. The smaller
-words under a name work too.</p>
+<p>Every icon that is built in, small (8 by 8) on the left and large (16 by 16) on the right. Copy a name and
+use it as <code>icon</code> in Home Assistant. The smaller words under a name work too.</p>
+<p>The small one shows unless you ask for the large one. Write <code>washer,large</code> to get it once, or set
+<b>Icon size</b> on the setup page to get it every time.</p>
 <p><a href="icon-maker.html">Make an icon of your own</a></p>
 <label class="f">Find an icon<input id="find" type="search" autocomplete="off" spellcheck="false"></label>
 <p class="soft" id="count" role="status" style="margin-top:12px"></p>
@@ -60,7 +63,7 @@ const ICONS = [
 {"name":"chart","words":["bar-chart","graph"],"colors":{"a":"#33dd66","b":"#ffc400","c":"#2f8cff","d":"#e8f0ff"},"pictures":["......aa......aa...bb.aa...bb.aacc.bb.aacc.bb.aacc.bb.aadddddddd"]},
 {"name":"check","colors":{"a":"#33dd66"},"pictures":["..............a......aa.a...aa..aa.aa....aaaa.....aa............"]},
 {"name":"clock","colors":{"a":"#e8f0ff","b":"#ff3040"},"pictures":["..aaaa...a.b..a.a..b...aa..b...aa..bbb.aa......a.a....a...aaaa.."]},
-{"name":"cloud","colors":{"a":"#8a96a8","b":"#e8f0ff"},"pictures":["..........aaa....abbba..abbbbbaaabbbbbba.aaaaaa................."]},
+{"name":"cloud","colors":{"a":"#8a96a8","b":"#e8f0ff"},"pictures":["..........aaa....abbba..abbbbbaaabbbbbba.aaaaaa................."],"large":[".....................................................................................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa..................................................................","......................................................................................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa................................................................."]},
 {"name":"coffee","words":["tea"],"colors":{"a":"#d8d8d8","b":"#b87333","c":"#e8f0ff"},"pictures":["..a..a...a..a...bbbbbb..cccccccccccccc.ccccccc.ccccccccc.cccc...",".a..a.....a..a..bbbbbb..cccccccccccccc.ccccccc.ccccccccc.cccc..."]},
 {"name":"cross","words":["close"],"colors":{"a":"#ff3040"},"pictures":["aa....aaaaa..aaa.aaaaaa...aaaa....aaaa...aaaaaa.aaa..aaaaa....aa"]},
 {"name":"discord","colors":{"a":"#5865f2","b":"#e8f0ff"},"pictures":[".........aa..aa.aaaaaaaaaabaabaaaabaabaaaaaaaaaaaaa..aaa.a....a."]},
@@ -79,7 +82,7 @@ const ICONS = [
 {"name":"euro","words":["eur"],"colors":{"a":"#ffc400"},"pictures":["..aaaaa..aa...aaaaaaa....aa.....aaaaa....aa...aa..aaaaa........."]},
 {"name":"fan","colors":{"a":"#5ad1ff","b":"#e8f0ff"},"pictures":["...aa......aa......aa...aaabbaaaaaabbaaa...aa......aa......aa...","aa....aa.aa..aa...aaaa.....bb......bb.....aaaa...aa..aa.aa....aa"]},
 {"name":"fire","colors":{"a":"#ff3040","b":"#ff7a00","c":"#ffc400"},"pictures":["...a......aa......aba....abbba...abccba.abbccbbaaabccbaa.aaaaaa.","....a......aa.....aba....abbba..abcccba.abbccbaaaabccbaa.aaaaaa.","...a......aba....abbba...abbca..abbccba.abcccbbaaabccbaa.aaaaaa.","..a.......aa.....abba....abcba..abbccbaaabcccba.aabccbaa.aaaaaa."]},
-{"name":"fog","colors":{"a":"#8a96a8"},"pictures":[".........aaaaaa.........aaaaaaaa.........aaaaaa.........aaaaaaaa","..........aaaaaa.........aaaaaa.........aaaaaa...........aaaaaa."]},
+{"name":"fog","colors":{"a":"#8a96a8","b":"#d8d8d8","c":"#e8f0ff"},"pictures":[".........aaaaaa.........aaaaaaaa.........aaaaaa.........aaaaaaaa","..........aaaaaa.........aaaaaa.........aaaaaa...........aaaaaa."],"large":["..................................aaaaaaaaaa.......................bbbbbbbbbb....................aaaaaaaaaaaa......................ccccccccccc....................aaaaaaaaaaaa...................bbbbbbbbbbb.......................aaaaaaaaa....................","....................................aaaaaaaaaa...................bbbbbbbbbb........................aaaaaaaaaaaa..................ccccccccccc........................aaaaaaaaaa.....................bbbbbbbbbbb...................aaaaaaaaa......................"]},
 {"name":"followers","words":["subscribers"],"colors":{"a":"#5ad1ff","b":"#33dd66","c":"#2f8cff"},"pictures":["..aa......aa..b......bbb.cccc.b.cccccc..cccccc..cccccc.........."]},
 {"name":"fridge","words":["freezer","refrigerator"],"colors":{"a":"#5ad1ff","b":"#e8f0ff","c":"#4a5568","d":"#3a3f48"},"pictures":[".aaaaaa..aaaaba..aaaaba..cccccc..aaaaba..aaaaba..aaaaaa..d....d."]},
 {"name":"game-controller","words":["game","gamepad"],"colors":{"a":"#d8d8d8","b":"#3a3f48","c":"#ffc400","d":"#2f8cff","e":"#ff3040","f":"#33dd66"},"pictures":[".........aaaaaa.aabaaacaabbbadaeaabaaafaaaaaaaaaaa....aa........"]},
@@ -104,12 +107,12 @@ const ICONS = [
 {"name":"memory","words":["ram"],"colors":{"a":"#33dd66","b":"#3a3f48","c":"#ffc400"},"pictures":["........aaaaaaaaabbaabbaabbaabbaaaaaaaaaccccc.cc................"]},
 {"name":"microphone","words":["mic"],"colors":{"a":"#e8f0ff","b":"#8a96a8"},"pictures":["...aa.....aaaa....aaaa..b.aaaa.bb..aa..b.bbbbbb....bb.....bbbb.."]},
 {"name":"microwave","colors":{"a":"#d8d8d8","b":"#33dd66","c":"#ffc400","d":"#3a3f48"},"pictures":["........aaaaaaaaa.....aba.ccc.aaa.ccc.ada.....adaaaaaaaa........"]},
-{"name":"moon","colors":{"a":"#ffc400","b":"#e8f0ff"},"pictures":["..aaa....aa.....aa......aa......aa.......aa...aa..aaaaa.........","..aaa.b..aa.....aa...b..aa......aa.......aa...aa..aaaaa........."]},
+{"name":"moon","colors":{"a":"#ffc400","b":"#e8f0ff"},"pictures":["..aaa....aa.....aa......aa......aa.......aa...aa..aaaaa.........","..aaa.b..aa.....aa...b..aa......aa.......aa...aa..aaaaa........."],"large":["......................aaaa..........aaaaaaa..b.....aaaaa..........aaaa............aaa........b...aaaa............aaaa............aaaa............aaaa.............aaa......b......aaaa.....a.......aaaaaaaaaa.......aaaaaaaa..........aaaa......................","......................aaaa...b......aaaaaaa.bbb....aaaaa.....b....aaaa............aaa............aaaa......b.....aaaa............aaaa............aaaa.............aaa.............aaaa.....a.b.....aaaaaaaaaa.......aaaaaaaa..........aaaa......................"]},
 {"name":"music-note","colors":{"a":"#c050ff"},"pictures":["....aaaa....a..a....a..a....a..a..aaa.aa.aaaa.aa..aa............","............aaaa....a..a....a..a....a..a..aaa.aa.aaaa.aa..aa....","....aaaa....a..a....a..a....a..a..aaa.aa.aaaa.aa..aa............","...aaaa....a..a....a..a....a..a..aaa.aa.aaaa.aa..aa............."]},
 {"name":"no-internet","words":["no-wifi","offline"],"colors":{"a":"#8a96a8","b":"#ff3040"},"pictures":["..aaaa...a....a.a..aa..a..a..a.............a.b.b...a..b......b.b"]},
 {"name":"oven","colors":{"a":"#d8d8d8","b":"#ff3040","c":"#e8f0ff","d":"#ff7a00","e":"#ffc400"},"pictures":["aaaaaaaaabababaaaaaaaaaaa.cccc.aa......aa.deed.aa.dddd.aaaaaaaaa"]},
 {"name":"package","words":["parcel"],"colors":{"a":"#b87333","b":"#ffc400","c":"#e8f0ff"},"pictures":["........aaabbaaaaaabbaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaccaaaaaaaaa"]},
-{"name":"partly-cloudy","colors":{"a":"#ffc400","b":"#8a96a8","c":"#e8f0ff","d":"#ff7a00"},"pictures":["a..a.bb..aa.bccbaaaabccb.abbcccba.bccccb..bbbbbb................","...d.bb.daa.bccbaaaabccb.dbbcccb..bccccb..bbbbbb................"]},
+{"name":"partly-cloudy","colors":{"a":"#ffc400","b":"#8a96a8","c":"#e8f0ff","d":"#ff7a00"},"pictures":["a..a.bb..aa.bccbaaaabccb.abbcccba.bccccb..bbbbbb................","...d.bb.daa.bccbaaaabccb.dbbcccb..bccccb..bbbbbb................"],"large":["....a............a..a..a...........aaa............aaaaa.........aa.aaaa.bbbbb.....aaaa.bcccccb...a..abbbcccccbb.....bccccccccccb...bcccccccccccb...bcccccccccccb...bcccccccccccb....bbbbbbbbbbb.................................................................","....d.............a.a.a............aaa............aaaaa.........d..aaaa.bbbbb.....aaaa.bcccccb......abbbcccccbb.....bccccccccccb...bcccccccccccb...bcccccccccccb...bcccccccccccb....bbbbbbbbbbb................................................................."]},
 {"name":"people","words":["family"],"colors":{"a":"#5ad1ff","b":"#ffc400","c":"#2f8cff","d":"#ff7a00"},"pictures":[".........aa..bb..aa..bb.........ccccddddccccddddccccdddd........"]},
 {"name":"person","words":["user"],"colors":{"a":"#5ad1ff","b":"#2f8cff"},"pictures":["...aa.....aaaa.....aa....bbbbbb.bbbbbbbbb.bbbb.b..b..b....b..b.."]},
 {"name":"phone","colors":{"a":"#33dd66","b":"#e8f0ff"},"pictures":[".aaaaaa.aaaaaaaaaa.aa.aa...aa.....aaaa...aabbaa..aabbaa..aaaaaa.","aaaaaaaaaa....aa...aa......aa.....aaaa...aabbaa..aabbaa..aaaaaa."]},
@@ -123,17 +126,17 @@ const ICONS = [
 {"name":"question","colors":{"a":"#ffc400"},"pictures":["..aaaa...aa..aa......aa.....aa.....aa..............aa..........."]},
 {"name":"radiator","words":["heater","heating"],"colors":{"a":"#ff7a00","b":"#d8d8d8"},"pictures":[".a..a..aa..a..a.........bbbbbbbbbb.bb.bbbb.bb.bbbbbbbbbbb......b","a..a..a..a..a..a........bbbbbbbbbb.bb.bbbb.bb.bbbbbbbbbbb......b"]},
 {"name":"radio","colors":{"a":"#d8d8d8","b":"#b87333","c":"#3a3f48","d":"#ffc400","e":"#ff3040"},"pictures":["......a......a......a...bbbbbbbbbcccbddbbcccbbbbbcccbebbbbbbbbbb"]},
-{"name":"rain","colors":{"a":"#8a96a8","b":"#e8f0ff","c":"#5ad1ff"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...c..c...c..c..c........","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa..c..c..c..c..c.....c..c.","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....c..c...c..c...c..c..c","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa.....c..c...c..c...c..c.."]},
+{"name":"rain","colors":{"a":"#8a96a8","b":"#e8f0ff","c":"#5ad1ff"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...c..c...c..c..c........","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa..c..c..c..c..c.....c..c.","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....c..c...c..c...c..c..c","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa.....c..c...c..c...c..c.."],"large":[".....................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa.....c...c...c.......c...c...c.........................c...c...c.......c...c...c....................c...c...c.......c...c...c.....",".....................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa....c...c...c.......c...c...c........c...c...c.......c...c...c.........................c...c...c.......c...c...c..................",".....................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa....................c...c...c.......c...c...c........c...c...c.......c...c...c.........................c...c...c.......c...c...c..",".....................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa.......c...c...c....................c...c...c.......c...c...c........c...c...c.......c...c...c.........................c...c...c.."]},
 {"name":"robot-mower","words":["lawn-mower","lawnmower","mower"],"colors":{"a":"#ff3040","b":"#ff7a00","c":"#33dd66","d":"#8a96a8","e":"#1c7a38"},"pictures":[".................a......bbbb....bbbbbc.cdd.ddccceeeeeeee........","..................a......bbbb....bbbbb.cedd.ddcceeeeeeee........","...................a......bbbb....bbbbbceedd.ddceeeeeeee........","....................a......bbbb....bbbbbeeedd.ddeeeeeeee........"]},
 {"name":"robot-vacuum","words":["vacuum"],"colors":{"a":"#d8d8d8","b":"#5ad1ff","c":"#3a3f48","d":"#33dd66"},"pictures":["..aaaa...abbbba.accccccaaccdcccaaccccccaacccccca.acccca...aaaa..","..aaaa...abccca.acccccbaaccdcccaaccccccaacccccca.acccca...aaaa..","..aaaa...acccca.accccccaaccdcccaaccccccaacccccca.abbbba...aaaa..","..aaaa...accbca.abcccccaaccdcccaaccccccaacccccca.acccca...aaaa.."]},
 {"name":"server","words":["nas"],"colors":{"a":"#d8d8d8","b":"#33dd66","c":"#ffc400","d":"#3a3f48"},"pictures":["aaaaaaaaabcaadda........aaaaaaaaabdaadda........aaaaaaaaabcaadda","aaaaaaaaabdaadda........aaaaaaaaabcaadda........aaaaaaaaabdaadda"]},
 {"name":"shopping","words":["cart"],"colors":{"a":"#d8d8d8","b":"#ff7a00"},"pictures":["aa.......a.......abbbbbb.abbbbbb.abbbbb..aaaaa...........a...a.."]},
 {"name":"shower","colors":{"a":"#8a96a8","b":"#d8d8d8","c":"#5ad1ff"},"pictures":["aaaaa...a...a...a.bbbbb.a.......a.c.c.c.a.......a.c.c.c.a.......","aaaaa...a...a...a.bbbbb.a.c.c.c.a.......a.c.c.c.a.......a.c.c.c."]},
-{"name":"snow","colors":{"a":"#8a96a8","b":"#e8f0ff"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...b..b...b..b..b..b..b..","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa..b..b..b..b..b.....b..b.","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....b..b...b..b...b..b..b","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...b..b.....b..b...b..b.."]},
+{"name":"snow","colors":{"a":"#8a96a8","b":"#e8f0ff"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...b..b...b..b..b..b..b..","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa..b..b..b..b..b.....b..b.","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....b..b...b..b...b..b..b","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...b..b.....b..b...b..b.."],"large":[".....................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa.....b....b....b....................b...b...b.........................b...b...b.....................b...b...b.....................",".....................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa......................b....b...b....................b...b...b........................b...b...b.....................b...b...b...b..",".....................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa...b...b...b...b.....................b...b...b......................b...b...b.........................b...b...b...................",".....................aaaaa..........abbbbba.......aaabbbbbbaaa...abbbbbbbbbbbba..abbbbbbbbbbbba..abbbbbbbbbbbba...aaaaaaaaaaaa....................b...b...b.........................b...b...b....................b...b...b...b.....................b...b...b...."]},
 {"name":"solar","colors":{"a":"#ffc400","b":"#e8f0ff","c":"#2f8cff"},"pictures":["aaa.....aaa.....aa.......bbbbbbb.bccbccb.bbbbbbb.bccbccb.bbbbbbb"]},
 {"name":"speaker","words":["loudspeaker"],"colors":{"a":"#b87333","b":"#d8d8d8","c":"#3a3f48"},"pictures":[".aaaaaa..aabbaa..aaaaaa..aabbaa..abccba..abccba..aabbaa..aaaaaa."]},
-{"name":"storm","colors":{"a":"#8a96a8","b":"#e8f0ff","c":"#ffc400","d":"#4a5568"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....cc.....cc.......c....","..aaa....addba..abddbaaaabbbbbba.aaaaaa...cbb....ccb......c.....","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa............c............","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....bb.....bbc......c...."]},
-{"name":"sun","colors":{"a":"#ffc400","b":"#ff7a00"},"pictures":["...a....a..a..a..aaaaa..aaaaaaaa.aaaaa..a..a..a....a............","...a.....b.a.b....aaa...aaaaaaaa..aaa....b.a.b.....a............","...b....a..a..a..aaaaa..baaaaaab.aaaaa..a..a..a....b............","..a.a.....aaa....aaaaa...aaaaa...aaaaa....aaa.....a.a..........."]},
+{"name":"storm","colors":{"a":"#8a96a8","b":"#e8f0ff","c":"#ffc400","d":"#4a5568","e":"#5ad1ff"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....cc.....cc.......c....","..aaa....addba..abddbaaaabbbbbba.aaaaaa...cbb....ccb......c.....","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa............c............","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....bb.....bbc......c...."],"large":[".....................ddddd..........daaaaaa.......dddaaaaaaddd...daaabbbbaaaad...daaabbbbaaaad...daaaaaaaaaaad....dddddddddddd.........ccc............ccc............ccccc............cccc.............cc.............cc.............c..........................",".....................ddddd..........daaaaaa.......dddaaaaaaddd...dabbbbbbbbaad...dabbbbbbbbaad...daaaaaaaaaaad....dddddddddddd........cbbc...........cbbc...........cbbbbb...........cbbc.............bbc............bb.............c...........................",".....................ddddd..........daaaaaa.......dddaaaaaaddd...daaabbbbaaaad...daaabbbbaaaad...daaaaaaaaaaad....dddddddddddd.........................c........................................................................................................",".....................ddddd..........daaaaaa.......dddaaaaaaddd...daaabbbbaaaad...daaabbbbaaaad...daaaaaaaaaaad....dddddddddddd....e....ccc...e....e...ccc....e.......cbbbc.........e..cbbc..e......e...cc...e.........cc.............c.........................."]},
+{"name":"sun","colors":{"a":"#ffc400","b":"#ff7a00"},"pictures":["...a....a..a..a..aaaaa..aaaaaaaa.aaaaa..a..a..a....a............","...a.....b.a.b....aaa...aaaaaaaa..aaa....b.a.b.....a............","...b....a..a..a..aaaaa..baaaaaab.aaaaa..a..a..a....b............","..a.a.....aaa....aaaaa...aaaaa...aaaaa....aaa.....a.a..........."],"large":[".......aa.........a....aa....a.....a........a.........aaaa..........aaaaaaaa.......aaaaaaaaaa......aaaaaaaaaa...aa.aaaaaaaaaa.aaaa.aaaaaaaaaa.aa...aaaaaaaaaa......aaaaaaaaaa.......aaaaaaaa..........aaaa.........a........a.....a....aa....a.........aa.......",".......bb..............aa.........b..........b.....a..aaaa..a.......aaaaaaaa.......aaaaaaaaaa......aaaaaaaaaa...b..aaaaaaaaaa..bb..aaaaaaaaaa..b...aaaaaaaaaa......aaaaaaaaaa.......aaaaaaaa.......a..aaaa..a.....b..........b.........aa..............bb.......",".a............a...a....bb....a.........aa.............aaaa..........aaaaaaaa.......aaaaaaaaaa......aaaaaaaaaa....b.aaaaaaaaaa.b..b.aaaaaaaaaa.b....aaaaaaaaaa......aaaaaaaaaa.......aaaaaaaa..........aaaa.............aa.........a....bb....a...a............a.",".......aa.........a....bb....a.....b........b.........bbbb..........bbaaaabb.......baaaaaaaab......baaaaaaaab...aa.baaaaaaaab.aaaa.baaaaaaaab.aa...baaaaaaaab......baaaaaaaab.......bbaaaabb..........bbbb.........b........b.....a....bb....a.........aa......."]},
 {"name":"sunrise","colors":{"a":"#e8f0ff","b":"#ffc400","c":"#2f8cff"},"pictures":["...aa.....aaaa............bbbb...bbbbbb.bbbbbbbbcccccccc........"]},
 {"name":"sunset","colors":{"a":"#e8f0ff","b":"#ff7a00","c":"#2f8cff"},"pictures":["..aaaa.....aa.............bbbb...bbbbbb.bbbbbbbbcccccccc........"]},
 {"name":"thermometer","colors":{"a":"#e8f0ff","b":"#ff3040"},"pictures":["..aaa....a...a...a.b.a...a.b.a...a.b.a..abbbbba.abbbbba..aaaaa.."]},
@@ -150,7 +153,7 @@ const ICONS = [
 {"name":"warning","colors":{"a":"#ffc400","b":"#ff3040","c":"#ff7a00","d":"#e8f0ff"},"pictures":["...aa......aa.....abba....abba...aabbaa..aaaaaa.aaabbaaaaaaaaaaa","...cc......cc.....cddc....cddc...ccddcc..cccccc.cccddccccccccccc"]},
 {"name":"washer","words":["washing-machine"],"colors":{"a":"#d8d8d8","b":"#ff3040","c":"#3a3f48","d":"#5ad1ff","e":"#2f8cff","f":"#e8f0ff"},"pictures":["aaaaaaaaab.aaacaaaaaaaaaa.dddd.aa.deed.aa.dddd.aa..dd..aaaaaaaaa","aaaaaaaaab.aaacaaaaaaaaaa.fddd.aa.defd.aa.eded.aa..ee..aaaaaaaaa","aaaaaaaaab.aaacaaaaaaaaaa.ddfd.aa.efde.aa.ddde.aa..ed..aaaaaaaaa","aaaaaaaaab.aaacaaaaaaaaaa.dedd.aa.eddf.aa.fded.aa..dd..aaaaaaaaa"]},
 {"name":"wifi","words":["wi-fi"],"colors":{"a":"#5ad1ff"},"pictures":["..........aaaa...a....a.a..aa..a..a..a.............aa......aa..."]},
-{"name":"wind","colors":{"a":"#5ad1ff"},"pictures":["..........aaaaa.......a.aaaaaa.a.........aaaaa.......a...aaaaa..","...........aaaa........a.aaaaaa...........aaaaa.......a...aaaa..",".........aaaaa.......a....aaaaa............aaaa........aaaaaa...","........aaaaa.......a......aaaa.........aaaaaa........a....aaaa."]},
+{"name":"wind","colors":{"a":"#5ad1ff","b":"#e8f0ff"},"pictures":["..........aaaaa.......a.aaaaaa.a.........aaaaa.......a...aaaaa..","...........aaaa........a.aaaaaa...........aaaaa.......a...aaaa..",".........aaaaa.......a....aaaaa............aaaa........aaaaaa...","........aaaaa.......a......aaaa.........aaaaaa........a....aaaa."],"large":["..........................................aa...............aa.....aaaaaaaaaa.......................................bbbbbbbbbbb...............bb.............bb...................aaaaaaaaaa...............aa.............aa.....................................","...........................................aa...............aa.....aaaaaaaaaa.......................................bbbbbbbbbb................b..............b....................aaaaaaaaaa...............aa.............aa....................................","........................................aa...............aa.....aaaaaaaaaa.......................................bbbbbbbbbb................bb.............bb.......................aaaaaaaaaa...............aa.............aa...................................",".........................................aa...............aa.....aaaaaaaaaa.......................................bbbbbbbbbbb...............bb.............bb...................aaaaaaaaaa...............aa.............aa......................................"]},
 {"name":"window","colors":{"a":"#e8f0ff","b":"#5ad1ff","c":"#b87333"},"pictures":["aaaaaaaaabbaabbaabbaabbaaaaaaaaaabbaabbaabbaabbaaaaaaaaacccccccc"]},
 {"name":"youtube","words":["yt"],"colors":{"a":"#ff3040","b":"#e8f0ff"},"pictures":[".........aaaaaa.aabbaaaaaabbbbaaaabbbbaaaabbaaaa.aaaaaa........."]}
 ];
@@ -158,9 +161,11 @@ const $ = id => document.getElementById(id);
 let tick = 0;
 
 function paint(ic) {
-  const g = ic.cv.getContext("2d"), p = ic.pictures[tick % ic.pictures.length];
-  g.clearRect(0, 0, 8, 8);
-  for (let i = 0; i < 64; i++) if (p[i] !== ".") { g.fillStyle = ic.colors[p[i]]; g.fillRect(i % 8, i >> 3, 1, 1); }
+  for (const [cv, all] of [[ic.small, ic.pictures], [ic.big, ic.large || ic.pictures]]) {
+    const g = cv.getContext("2d"), p = all[tick % all.length], n = Math.sqrt(p.length);
+    cv.width = cv.height = n; // clears it too
+    for (let i = 0; i < p.length; i++) if (p[i] !== ".") { g.fillStyle = ic.colors[p[i]]; g.fillRect(i % n, Math.floor(i / n), 1, 1); }
+  }
 }
 
 function el(tag, text, cls) {
@@ -172,14 +177,15 @@ function el(tag, text, cls) {
 
 for (const ic of ICONS) {
   const name = el("b", ic.name), copy = el("button", "Copy name", "b");
-  ic.cv = el("canvas"); ic.cv.width = ic.cv.height = 8; ic.cv.setAttribute("aria-hidden", "true");
+  ic.small = el("canvas"); ic.big = el("canvas");
+  const two = el("span", "", "two"); two.setAttribute("aria-hidden", "true"); two.append(ic.small, ic.big);
   copy.setAttribute("aria-label", `Copy name ${ic.name}`);
   copy.onclick = async () => {
     try { await navigator.clipboard.writeText(ic.name); copy.textContent = "Copied"; }
     catch { getSelection().selectAllChildren(name); copy.textContent = "Selected"; }
     clearTimeout(ic.wait); ic.wait = setTimeout(() => { copy.textContent = "Copy name"; }, 2000);
   };
-  ic.li = el("li"); ic.li.append(ic.cv, name, el("span", (ic.words || []).join(", "), "soft"), copy);
+  ic.li = el("li"); ic.li.append(two, name, el("span", (ic.words || []).join(", "), "soft"), copy);
   $("icons").append(ic.li); paint(ic);
 }
 
@@ -193,7 +199,7 @@ function find() {
   $("count").textContent = n === 1 ? "1 icon" : `${n} icons`;
 }
 $("find").oninput = find;
-setInterval(() => { tick++; for (const ic of ICONS) if (ic.pictures.length > 1) paint(ic); }, 1000);
+setInterval(() => { tick++; for (const ic of ICONS) if (ic.pictures.length > 1 || ic.large?.length > 1) paint(ic); }, 1000);
 find();
 </script>
 </body>

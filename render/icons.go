@@ -437,22 +437,51 @@ func icons() []string {
 	return names
 }
 
-func builtIn(name string) Art {
-	for _, ic := range iconList {
-		if ic.name != name {
-			continue
+// find8 is the frames of the built-in 8x8 icon of name, nil with none.
+func find8(name string) [][8]string {
+	for i := range iconList {
+		if iconList[i].name == name {
+			return iconList[i].frames
 		}
-		art := make(Art, len(ic.frames))
-		for f, rows := range ic.frames {
-			for y, row := range rows {
-				for x := range row {
-					art[f][y*8+x] = iconPalette[row[x]]
-				}
+	}
+	return nil
+}
+
+// find16 is the frames of the built-in 16x16 icon of name, nil with none.
+func find16(name string) [][16]string {
+	for _, list := range icon16Lists {
+		for i := range list {
+			if list[i].name == name {
+				return list[i].frames
 			}
+		}
+	}
+	return nil
+}
+
+func builtIn(name string, large bool) Art {
+	if large {
+		art := Art{Side: 16}
+		for _, rows := range find16(name) {
+			art.Frames = append(art.Frames, pixels(rows[:]))
 		}
 		return art
 	}
-	return nil
+	art := Art{Side: 8}
+	for _, rows := range find8(name) {
+		art.Frames = append(art.Frames, pixels(rows[:]))
+	}
+	return art
+}
+
+func pixels(rows []string) []color.RGBA {
+	var out []color.RGBA
+	for _, row := range rows {
+		for x := range row {
+			out = append(out, iconPalette[row[x]])
+		}
+	}
+	return out
 }
 
 // iconFrame picks the animation frame for time t, changing only once per second.
@@ -467,41 +496,61 @@ func iconFrame(t time.Duration, n int) int {
 	return sec % n
 }
 
-// drawIcon paints the named icon (each LED scale x scale) with its top left at x,y for time t; it
-// reports whether the name exists.
-func drawIcon(img *image.RGBA, name string, x, y, scale int, t time.Duration) bool {
-	if art, ok := ownIcon(name); ok {
-		for i, c := range art[iconFrame(t, len(art))] {
-			if c.A == 0 {
-				continue
-			}
-			for a := range scale {
-				for b := range scale {
-					img.SetRGBA(x+i%8*scale+a, y+i/8*scale+b, c)
-				}
+// hasIcon is whether drawIcon draws an icon of name at that size.
+func hasIcon(name string, large bool) bool {
+	if name == "" {
+		return false
+	}
+	_, mine := ownIcon(name, large)
+	return mine || find8(name) != nil || large && find16(name) != nil
+}
+
+// drawIcon paints the named icon with its top left at x,y for time t, 16x16 LEDs when large and 8x8 when
+// not; it reports whether there is one for that size. Asked for large, an icon that has only an 8x8
+// picture is that one doubled. It is called for every picture drawn, so it makes nothing.
+func drawIcon(img *image.RGBA, name string, x, y int, large bool, t time.Duration) bool {
+	if art, ok := ownIcon(name, large); ok {
+		scale := 1
+		if large {
+			scale = 16 / art.Side
+		}
+		for i, c := range art.Frames[iconFrame(t, len(art.Frames))] {
+			if c.A != 0 {
+				dot(img, x+i%art.Side*scale, y+i/art.Side*scale, scale, c)
 			}
 		}
 		return true
 	}
-	for _, ic := range iconList {
-		if ic.name != name {
-			continue
+	scale := 1
+	if large {
+		if frames := find16(name); len(frames) > 0 {
+			drawRows(img, frames[iconFrame(t, len(frames))][:], x, y, 1)
+			return true
 		}
-		rows := ic.frames[iconFrame(t, len(ic.frames))]
-		for ry, row := range rows {
-			for rx := 0; rx < 8 && rx < len(row); rx++ {
-				c, ok := iconPalette[row[rx]]
-				if !ok {
-					continue
-				}
-				for a := 0; a < scale; a++ {
-					for b := 0; b < scale; b++ {
-						img.SetRGBA(x+rx*scale+a, y+ry*scale+b, c)
-					}
-				}
+		scale = 2
+	}
+	frames := find8(name)
+	if len(frames) == 0 {
+		return false
+	}
+	drawRows(img, frames[iconFrame(t, len(frames))][:], x, y, scale)
+	return true
+}
+
+func drawRows(img *image.RGBA, rows []string, x, y, scale int) {
+	for ry, row := range rows {
+		for rx := range len(row) {
+			if c, ok := iconPalette[row[rx]]; ok {
+				dot(img, x+rx*scale, y+ry*scale, scale, c)
 			}
 		}
-		return true
 	}
-	return false
+}
+
+func dot(img *image.RGBA, x, y, scale int, c color.RGBA) {
+	for a := range scale {
+		for b := range scale {
+			img.SetRGBA(x+a, y+b, c)
+		}
+	}
 }

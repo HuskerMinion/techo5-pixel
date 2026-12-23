@@ -273,7 +273,8 @@ func TestThePermissions(t *testing.T) {
 		options[f.Key] = f.Options
 	}
 	if !slices.Equal(options[core.KeyMusic], []string{core.MusicOff, core.MusicRotation, core.MusicPriority}) ||
-		!slices.Equal(options[core.KeyShape], []string{core.ShapeRound, core.ShapeSquare}) {
+		!slices.Equal(options[core.KeyShape], []string{core.ShapeRound, core.ShapeSquare}) ||
+		!slices.Equal(options[core.KeyIconSize], []string{core.IconSmall, core.IconLarge}) {
 		t.Errorf("options %v", options)
 	}
 }

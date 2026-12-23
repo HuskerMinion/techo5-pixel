@@ -20,13 +20,15 @@ import (
 //go:embed page.html
 var template string
 
-// icon is one icon as the page reads it. A picture is 64 letters, row by row: one of Colors, or a dot for
-// an LED that is off.
+// icon is one icon as the page reads it. A picture is 64 letters, or 256 for a large one, row by row: one
+// of Colors, or a dot for an LED that is off. With no Large the page doubles the small ones, as the
+// display does.
 type icon struct {
 	Name     string            `json:"name"`
 	Words    []string          `json:"words,omitempty"`
 	Colors   map[string]string `json:"colors"`
 	Pictures []string          `json:"pictures"`
+	Large    []string          `json:"large,omitempty"`
 }
 
 func main() {
@@ -67,22 +69,27 @@ func gallery() []icon {
 		slices.Sort(words[name])
 		ic := icon{Name: name, Words: words[name], Colors: map[string]string{}}
 		letters := map[string]string{}
-		for _, frame := range render.BuiltIn(name) {
-			var p strings.Builder
-			for _, c := range frame {
-				if c.A == 0 {
-					p.WriteByte('.')
-					continue
+		pictures := func(art render.Art) (out []string) {
+			for _, frame := range art.Frames {
+				var p strings.Builder
+				for _, c := range frame {
+					if c.A == 0 {
+						p.WriteByte('.')
+						continue
+					}
+					hex := fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
+					if letters[hex] == "" {
+						letters[hex] = string(rune('a' + len(letters)))
+						ic.Colors[letters[hex]] = hex
+					}
+					p.WriteString(letters[hex])
 				}
-				hex := fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B)
-				if letters[hex] == "" {
-					letters[hex] = string(rune('a' + len(letters)))
-					ic.Colors[letters[hex]] = hex
-				}
-				p.WriteString(letters[hex])
+				out = append(out, p.String())
 			}
-			ic.Pictures = append(ic.Pictures, p.String())
+			return out
 		}
+		ic.Pictures = pictures(render.BuiltIn(name, false))
+		ic.Large = pictures(render.BuiltIn(name, true))
 		all = append(all, ic)
 	}
 	return all

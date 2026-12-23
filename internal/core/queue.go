@@ -16,7 +16,7 @@ var ErrFull = errors.New("ten messages are waiting already")
 type Message struct {
 	Name        string
 	Text        string
-	Icon        string
+	Icon        IconChoice
 	Color       color.RGBA
 	Color2      color.RGBA
 	Effect      string

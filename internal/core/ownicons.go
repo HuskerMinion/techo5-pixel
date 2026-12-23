@@ -17,8 +17,7 @@ import (
 const (
 	MaxOwnIcons    = 32
 	MaxPictureLen  = 1024 // what TECHO5 lets one argument of a command be
-	MaxIconFrames  = 8
-	ownIconPixels  = 64
+	MaxIconFrames  = 8    // at 8x8; MaxPictureLen has room for 3 at 16x16
 	ownIconsFile   = "icons.json"
 	maxOwnIconFile = 128 << 10
 
@@ -28,19 +27,27 @@ const (
 	ownSaveEvery = time.Hour
 )
 
+// Picture is an icon as pixels: its frames, row by row, with Side LEDs, 8 or 16, along each side.
+type Picture struct {
+	Side   int
+	Frames [][]color.RGBA
+}
+
 // ParsePicture reads an icon as the icon page writes it: the colors, then up to 8 frames, with a | between.
 //
 //	r=ff3040 w=ffffff|........ .rr..rr. (8 rows)|...
 //
+// A frame of 64 pixels is 8x8 and one of 256 is 16x16; an icon's frames are all the same.
+//
 // A letter or digit is an LED of that color, a dot one that is off. Spaces, commas and line breaks between
 // the rows are for people, and are skipped.
-func ParsePicture(s string) ([][ownIconPixels]color.RGBA, error) {
+func ParsePicture(s string) (Picture, error) {
 	if len(s) > MaxPictureLen {
-		return nil, fmt.Errorf("the picture is longer than %d characters", MaxPictureLen)
+		return Picture{}, fmt.Errorf("the picture is longer than %d characters", MaxPictureLen)
 	}
 	parts := strings.Split(strings.Trim(strings.TrimSpace(s), "|"), "|")
 	if len(parts) < 2 {
-		return nil, errors.New("a picture is its colors, a |, and 8 rows of 8 pixels")
+		return Picture{}, errors.New("a picture is its colors, a |, and 8 rows of 8 pixels or 16 of 16")
 	}
 	colors := map[rune]color.RGBA{}
 	for _, f := range strings.FieldsFunc(parts[0], func(r rune) bool { return r == ' ' || r == ',' || r == '\n' || r == '\r' || r == '\t' }) {
@@ -48,16 +55,16 @@ func ParsePicture(s string) ([][ownIconPixels]color.RGBA, error) {
 		hex = strings.TrimPrefix(hex, "#")
 		n, err := strconv.ParseUint(hex, 16, 32)
 		if len(k) != 1 || !letter(rune(k[0])) || len(hex) != 6 || err != nil {
-			return nil, fmt.Errorf("%.20q is not a color: write a letter or digit, = and six hex digits, like r=ff3040", f)
+			return Picture{}, fmt.Errorf("%.20q is not a color: write a letter or digit, = and six hex digits, like r=ff3040", f)
 		}
 		colors[rune(k[0])] = color.RGBA{uint8(n >> 16), uint8(n >> 8), uint8(n), 255}
 	}
 	if parts = parts[1:]; len(parts) > MaxIconFrames {
-		return nil, fmt.Errorf("an icon has up to %d frames, this one has %d", MaxIconFrames, len(parts))
+		return Picture{}, fmt.Errorf("an icon has up to %d frames, this one has %d", MaxIconFrames, len(parts))
 	}
-	out := make([][ownIconPixels]color.RGBA, len(parts))
+	out := Picture{Frames: make([][]color.RGBA, len(parts))}
 	for i, p := range parts {
-		n := 0
+		var pix []color.RGBA
 		for _, r := range p {
 			switch r {
 			case ' ', ',', '\n', '\r', '\t':
@@ -65,16 +72,23 @@ func ParsePicture(s string) ([][ownIconPixels]color.RGBA, error) {
 			}
 			c, ok := colors[r]
 			if !ok && r != '.' {
-				return nil, fmt.Errorf("frame %d uses %q, which has no color", i+1, r)
+				return Picture{}, fmt.Errorf("frame %d uses %q, which has no color", i+1, r)
 			}
-			if n < ownIconPixels {
-				out[i][n] = c
-			}
-			n++
+			pix = append(pix, c)
 		}
-		if n != ownIconPixels {
-			return nil, fmt.Errorf("frame %d has %d pixels, not 64", i+1, n)
+		side := 0
+		switch len(pix) {
+		case 8 * 8:
+			side = 8
+		case 16 * 16:
+			side = 16
+		default:
+			return Picture{}, fmt.Errorf("frame %d has %d pixels, not 64 (8 by 8) or 256 (16 by 16)", i+1, len(pix))
 		}
+		if i > 0 && side != out.Side {
+			return Picture{}, fmt.Errorf("frame %d is %d by %d, and the first is %d by %d: an icon has one size", i+1, side, side, out.Side, out.Side)
+		}
+		out.Side, out.Frames[i] = side, pix
 	}
 	return out, nil
 }
@@ -168,8 +182,8 @@ func (o *OwnIcons) Set(name, picture string) (changed bool, err error) {
 }
 
 // All is every icon's frames, by name.
-func (o *OwnIcons) All() map[string][][ownIconPixels]color.RGBA {
-	out := make(map[string][][ownIconPixels]color.RGBA, len(o.icons))
+func (o *OwnIcons) All() map[string]Picture {
+	out := make(map[string]Picture, len(o.icons))
 	for name, pic := range o.icons {
 		if f, err := ParsePicture(pic); err == nil {
 			out[name] = f

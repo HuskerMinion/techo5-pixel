@@ -8,6 +8,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,7 +179,7 @@ func playing(a *App, now time.Time) {
 // that come in is sent. What the device shows is the panel with the text there.
 func TestTextMovesOneLEDAtATime(t *testing.T) {
 	for _, sz := range screenSizes {
-		for _, how := range []string{"music", "message", "flash", "blink", "face", "square"} {
+		for _, how := range []string{"music", "message", "flash", "blink", "face", "square", "large", "large flash"} {
 			t.Run(fmt.Sprintf("%d/%s", sz[0], how), func(t *testing.T) {
 				a, f := newApp(t, sz[0], sz[1])
 				ctx := context.Background()
@@ -195,15 +196,21 @@ func TestTextMovesOneLEDAtATime(t *testing.T) {
 				}
 				var scr render.Screen
 				switch how {
-				case "message", "flash", "blink":
+				case "message", "flash", "blink", "large", "large flash":
 					args := map[string]any{"text": title, "icon": "washer", "color": "orange", "seconds": 60.0}
-					if how == "flash" {
+					if strings.HasPrefix(how, "large") {
+						args["icon"] = "sun,large"
+					}
+					if strings.HasSuffix(how, "flash") {
 						args["flash"] = true
 					}
 					if how == "blink" {
 						args["effect"] = "blink"
 					}
 					cmd(a, CmdMessage, args, t0)
+					if m, ok := a.queue.Current(t0); ok && how == "large" {
+						scr = a.messageScreen(m)
+					}
 				default:
 					playing(a, t0)
 					scr, _ = a.music(t0)

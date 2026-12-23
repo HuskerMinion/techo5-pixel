@@ -15,9 +15,10 @@ h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:18px; margin:0 0 12px; }
 p { margin:0 0 12px; } a { color:var(--accent); } .soft { color:var(--soft); font-size:14px; }
 .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:16px; }
 section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:16px; }
-#grid { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; background:#0a0c10; padding:8px; border-radius:10px; max-width:344px; aspect-ratio:1; touch-action:none; user-select:none; }
+#grid { display:grid; grid-template-columns:repeat(var(--n,8),1fr); gap:calc(24px / var(--n,8)); background:#0a0c10; padding:8px; border-radius:10px; max-width:344px; aspect-ratio:1; touch-action:none; user-select:none; }
 #grid button { border:0; border-radius:50%; padding:0; background:#1a1e25; cursor:crosshair; min-width:0; }
 #grid button:focus-visible, .sw:focus-visible { outline:2px solid #fff; outline-offset:1px; }
+fieldset { border:0; padding:0; margin:0 0 12px; display:flex; flex-wrap:wrap; gap:4px 16px; }
 .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
 .sw { width:32px; height:32px; border-radius:50%; border:1px solid var(--line); cursor:pointer; padding:0; }
 .sw[aria-pressed=true] { box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--accent); }
@@ -39,14 +40,18 @@ pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--b
 <body>
 <main>
 <h1>Pixel display icon maker</h1>
-<p>Draw an 8 by 8 icon or load a picture of your own, then send it to your Echo Show from Home Assistant.
+<p>Draw an icon or load a picture of your own, then send it to your Echo Show from Home Assistant.
 Everything stays in your browser.</p>
 <p><a href="icons.html">See the icons that are built in</a></p>
 
 <div class="cols">
 <section>
 <h2>1. Draw it</h2>
-<div id="grid" role="group" aria-label="The icon, 8 by 8"></div>
+<fieldset id="size" aria-label="Size">
+<label><input type="radio" name="size" value="8" checked autocomplete="off"> Small, 8 by 8</label>
+<label><input type="radio" name="size" value="16" autocomplete="off"> Large, 16 by 16</label>
+</fieldset>
+<div id="grid" role="group"></div>
 <div class="row" id="swatches" role="group" aria-label="Color"></div>
 <div class="row">
 <label class="soft">Other color <input type="color" id="pick" value="#ff3040"></label>
@@ -58,7 +63,7 @@ Everything stays in your browser.</p>
 
 <section>
 <h2>2. Animate it, if you like</h2>
-<p class="soft">Up to 8 pictures, one second each. One picture stands still.</p>
+<p class="soft" id="most"></p>
 <div class="row frames" id="frames"></div>
 <div class="row">
 <button class="b" id="add">Add a copy</button>
@@ -76,6 +81,7 @@ Everything stays in your browser.</p>
 </div>
 <p>In Home Assistant, open <b>Developer Tools</b>, then <b>Actions</b>. Switch to YAML mode, paste this and
 press <b>Perform action</b>. Once is enough: the Show keeps the icon.</p>
+<p id="use"></p>
 <pre id="out"></pre>
 <div class="row"><button class="b main" id="copy">Copy</button><span class="soft" id="copied" role="status"></span></div>
 </section>
@@ -83,11 +89,16 @@ press <b>Perform action</b>. Once is enough: the Show keeps the icon.</p>
 
 <script>
 "use strict";
-const KEYS = "abcdefghijklmnop", MAXF = 8, OFF = null;
+const KEYS = "abcdefghijklmnop", MAXLEN = 1024, OFF = null;
 const $ = id => document.getElementById(id);
 const basics = ["#ff3040","#ff7a00","#ffc400","#33dd66","#5ad1ff","#2f8cff","#c050ff","#b87333","#e8f0ff","#8a96a8"];
-const blank = () => Array(64).fill(OFF);
+let N = 8; // LEDs along each side
+const blank = () => Array(N * N).fill(OFF);
+// How many pictures fit: TECHO5 takes MAXLEN characters. All the colors with a space between are "a=rrggbb "
+// for each, less one, and a picture is a | and its pixels. The add-on takes 8 pictures at most.
+const maxFrames = () => Math.min(8, Math.floor((MAXLEN - (KEYS.length * 9 - 1)) / (N * N + 1)));
 let frames = [blank()], cur = 0, color = basics[0], tick = 0;
+const other = {}; // the drawing of the size not chosen, kept for when it is chosen again
 
 // The nearest colors are joined until at most 16 are left; the one used more wins.
 function limit(fs) {
@@ -117,15 +128,21 @@ function picture() {
 }
 
 function paint(cv, f) {
-  const g = cv.getContext("2d"); g.clearRect(0, 0, 8, 8);
-  f.forEach((c, i) => { if (c) { g.fillStyle = c; g.fillRect(i % 8, i >> 3, 1, 1); } });
+  const g = cv.getContext("2d"); cv.width = cv.height = N; // clears it too
+  f.forEach((c, i) => { if (c) { g.fillStyle = c; g.fillRect(i % N, Math.floor(i / N), 1, 1); } });
 }
 
-const cells = [];
-for (let i = 0; i < 64; i++) {
-  const b = document.createElement("button");
-  b.dataset.i = i; b.setAttribute("aria-label", `Row ${(i >> 3) + 1}, column ${i % 8 + 1}`);
-  $("grid").append(b); cells.push(b);
+let cells = [];
+function grid() {
+  cells = blank().map((_, i) => {
+    const b = document.createElement("button");
+    b.dataset.i = i; b.setAttribute("aria-label", `Row ${Math.floor(i / N) + 1}, column ${i % N + 1}`);
+    return b;
+  });
+  $("grid").replaceChildren(...cells);
+  $("grid").style.setProperty("--n", N);
+  $("grid").setAttribute("aria-label", `The icon, ${N} by ${N}`);
+  $("most").textContent = `Up to ${maxFrames()} pictures at this size, one second each. One picture stands still.`;
 }
 
 function draw() {
@@ -140,12 +157,12 @@ function draw() {
   }));
   $("frames").replaceChildren(...frames.map((f, i) => {
     const b = document.createElement("button"), cv = document.createElement("canvas");
-    cv.width = cv.height = 8; paint(cv, f); b.append(cv);
+    paint(cv, f); b.append(cv);
     b.setAttribute("aria-label", `Picture ${i + 1}`); b.setAttribute("aria-pressed", String(i === cur));
     b.onclick = () => { cur = i; draw(); };
     return b;
   }));
-  $("add").disabled = frames.length >= MAXF; $("del").disabled = frames.length < 2;
+  $("add").disabled = frames.length >= maxFrames(); $("del").disabled = frames.length < 2;
   paint($("play"), frames[tick % frames.length]);
   output();
 }
@@ -155,6 +172,9 @@ function output() {
   const dev = $("dev").value.toLowerCase().trim().replace(/[\s-]+/g, "_").replace(/[^a-z0-9_]/g, "") || "kitchen";
   $("out").textContent = `action: esphome.${dev}_addon_command\ndata:\n  addon: techo5-pixel\n  command: icon\n` +
     `  args: '${JSON.stringify({name, picture: picture()})}'\n`;
+  $("use").textContent = N === 16
+    ? `Use it as "${name},large" in a message, a pin or a screen, or set Icon size to large on the setup page. It isn't made smaller for small places.`
+    : `Use it as "${name}". Where a large icon is asked for, this one is doubled.`;
   $("copied").textContent = "";
 }
 
@@ -172,24 +192,28 @@ $("grid").onclick = e => { // the keyboard: a click no pointer made
   const i = e.target.dataset.i;
   if (e.detail === 0 && i !== undefined) { to = frames[cur][i] === color ? OFF : color; set(i); }
 };
+$("size").onchange = e => {
+  other[N] = frames; N = Number(e.target.value); frames = other[N] || [blank()]; cur = 0;
+  $("note").textContent = ""; grid(); draw();
+};
 $("pick").oninput = e => { color = e.target.value; draw(); };
 $("clear").onclick = () => { frames[cur] = blank(); $("note").textContent = ""; draw(); };
 $("add").onclick = () => { frames.splice(cur + 1, 0, [...frames[cur]]); cur++; draw(); };
 $("del").onclick = () => { frames.splice(cur, 1); cur = Math.min(cur, frames.length - 1); draw(); };
 $("name").oninput = $("dev").oninput = output;
 
-// One picture as 64 colors: whole in the middle of the square, each LED the average of what it covers.
+// One picture as N by N colors: whole in the middle of the square, each LED the average of what it covers.
 function shrink(src, w, h) {
-  const n = Math.max(w, h), k = n <= 8 ? 1 : 8 / n, cv = document.createElement("canvas");
-  cv.width = cv.height = n <= 8 ? 8 : 64;
-  const g = cv.getContext("2d", {willReadFrequently: true}), s = cv.width / 8, dw = w * k * s, dh = h * k * s;
-  g.imageSmoothingEnabled = n > 8 && n % 8 !== 0 || n > 64; g.imageSmoothingQuality = "high";
+  const n = Math.max(w, h), k = n <= N ? 1 : N / n, cv = document.createElement("canvas");
+  cv.width = cv.height = n <= N ? N : 64;
+  const g = cv.getContext("2d", {willReadFrequently: true}), s = cv.width / N, dw = w * k * s, dh = h * k * s;
+  g.imageSmoothingEnabled = n > N && n % N !== 0 || n > 64; g.imageSmoothingQuality = "high";
   g.drawImage(src, Math.floor((cv.width - dw) / 2), Math.floor((cv.height - dh) / 2), dw, dh);
   const d = g.getImageData(0, 0, cv.width, cv.height).data, out = blank();
-  for (let i = 0; i < 64; i++) {
+  for (let i = 0; i < N * N; i++) {
     let r = 0, gr = 0, b = 0, a = 0;
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-      const p = 4 * (((i >> 3) * s + y) * cv.width + (i % 8) * s + x), q = d[p + 3];
+      const p = 4 * ((Math.floor(i / N) * s + y) * cv.width + (i % N) * s + x), q = d[p + 3];
       r += d[p] * q; gr += d[p + 1] * q; b += d[p + 2] * q; a += q;
     }
     if (a / (s * s) < 128) continue;
@@ -202,13 +226,13 @@ function shrink(src, w, h) {
 $("file").onchange = async e => {
   const file = e.target.files[0]; e.target.value = "";
   if (!file) return;
-  const say = [];
+  const say = [], side = N;
   try {
     let got = [];
     if (file.type === "image/gif" && "ImageDecoder" in window) {
       const dec = new ImageDecoder({data: await file.arrayBuffer(), type: file.type});
       await dec.tracks.ready; await dec.completed;
-      const n = dec.tracks.selectedTrack.frameCount, m = Math.min(n, MAXF);
+      const n = dec.tracks.selectedTrack.frameCount, m = Math.min(n, maxFrames());
       for (let i = 0; i < m; i++) {
         const {image} = await dec.decode({frameIndex: Math.floor(i * n / m)});
         got.push(shrink(image, image.displayWidth, image.displayHeight)); image.close();
@@ -218,10 +242,11 @@ $("file").onchange = async e => {
     } else {
       const img = await createImageBitmap(file);
       got.push(shrink(img, img.width, img.height));
-      if (img.width > 8 || img.height > 8) say.push("It was made smaller, so check how it looks.");
+      if (img.width > N || img.height > N) say.push("It was made smaller, so check how it looks.");
       if (file.type === "image/gif") say.push("This browser reads only the first picture of a GIF.");
     }
     got = got.filter((f, i) => i === 0 || String(f) !== String(got[i - 1])); // the same twice in a row
+    if (N !== side) return; // the size was changed while it was read
     const l = limit(got);
     if (l.joined) say.push("Its colors were reduced to 16.");
     frames = l.fs; cur = 0;
@@ -237,7 +262,7 @@ $("copy").onclick = async () => {
   catch { getSelection().selectAllChildren($("out")); $("copied").textContent = "Selected. Press Ctrl+C to copy."; }
 };
 setInterval(() => { tick++; paint($("play"), frames[tick % frames.length]); }, 1000);
-draw();
+grid(); draw();
 </script>
 </body>
 </html>

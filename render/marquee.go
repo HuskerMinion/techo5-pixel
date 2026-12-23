@@ -42,10 +42,11 @@ type line struct {
 // lineOf is s's line on a matrix of size. The clock and the information screen have none.
 func lineOf(size Size, s Screen) (line, bool) {
 	W, H := size.W, size.H
-	words := func(text, icon string, c1, c2 color.RGBA, eff Effect, bar bool) line {
+	words := func(text, icon string, large bool, c1, c2 color.RGBA, eff Effect, bar bool) line {
 		l := line{text: text, x0: 3, x1: W - 3, w0: TileW + 1, w1: W - TileW - 1, center: true, c1: c1, c2: c2, effect: eff}
-		if icon != "" {
-			l.x0, l.w0 = 13, 13
+		if hasIcon(icon, large) {
+			l.x0 = iconX + iconSide(large) + 2
+			l.w0 = l.x0
 		}
 		if bar {
 			H -= 4
@@ -62,9 +63,9 @@ func lineOf(size Size, s Screen) (line, bool) {
 		}
 		return line{text: text, x1: W, w0: TileW, w1: W - TileW, y: (H-32)/2 + 20, c1: c}, true
 	case Message:
-		return words(v.Text, v.Icon, v.Color, v.Color2, v.Effect, v.HasProgress), true
+		return words(v.Text, v.Icon, v.Large, v.Color, v.Color2, v.Effect, v.HasProgress), true
 	case Custom:
-		return words(v.Text, v.Icon, v.Color, v.Color2, v.Effect, v.HasProgress), true
+		return words(v.Text, v.Icon, v.Large, v.Color, v.Color2, v.Effect, v.HasProgress), true
 	}
 	return line{}, false
 }

@@ -16,7 +16,7 @@ var ErrScreensFull = errors.New("eight custom screens are in use already")
 type Custom struct {
 	Name        string
 	Text        string
-	Icon        string
+	Icon        IconChoice
 	Color       color.RGBA
 	Color2      color.RGBA
 	Effect      string

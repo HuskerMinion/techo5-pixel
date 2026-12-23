@@ -50,7 +50,7 @@ const (
 var (
 	frameFn   = render.Frame
 	panelFn   = render.Panel
-	iconsFn   = render.Icons
+	hasIconFn = render.HasIcon
 	nowFn     = time.Now
 	jpegQuals = []int{80, 65, 50, 35}
 )
@@ -233,8 +233,8 @@ func (a *App) setDisplayEntity(ctx context.Context, on bool) {
 // showOwnIcons hands the owner's icons to the renderer.
 func (a *App) showOwnIcons() {
 	art := map[string]render.Art{}
-	for name, frames := range a.icons.All() {
-		art[name] = frames
+	for name, pic := range a.icons.All() {
+		art[name] = render.Art(pic)
 	}
 	render.SetOwn(art)
 }
@@ -254,17 +254,11 @@ func (a *App) setIcon(args map[string]any, now time.Time) error {
 // SaveIcons writes the owner's icons when they changed and it is due (core.OwnIcons.Save).
 func (a *App) SaveIcons(now time.Time, last bool) error { return a.icons.Save(now, last) }
 
-func (a *App) has(name string) bool {
-	if a.icons != nil && a.icons.Has(name) {
-		return true
-	}
-	for _, n := range iconsFn() {
-		if n == name {
-			return true
-		}
-	}
-	return false
-}
+// has is whether there is an icon of name, built in or the owner's: any there is fits a large place.
+func (a *App) has(name string) bool { return hasIconFn(name, true) }
+
+// hasSmall is whether there is one for a small place, where the owner's 16x16 ones don't go.
+func (a *App) hasSmall(name string) bool { return hasIconFn(name, false) }
 
 // Event handles an event from the daemon that is not a screen event. It reports true on shutdown.
 func (a *App) Event(ctx context.Context, ev addonapi.Event, now time.Time) (stop bool) {
@@ -452,10 +446,14 @@ func (a *App) parseMessage(args map[string]any, hold bool) (core.Message, error)
 	if err != nil {
 		return core.Message{}, err
 	}
+	icon, err := core.ParseIcon(str(args, "icon"), a.has)
+	if err != nil {
+		return core.Message{}, err
+	}
 	m := core.Message{
 		Name:   core.NormalizeName(strCap(args, "name", core.MaxNameLen)),
 		Text:   text,
-		Icon:   core.IconIfKnown(strCap(args, "icon", core.MaxIconLen), a.has),
+		Icon:   icon,
 		Color:  c1,
 		Color2: c2,
 		Effect: eff,
@@ -490,10 +488,14 @@ func (a *App) setScreen(args map[string]any, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	icon, err := core.ParseIcon(str(args, "icon"), a.has)
+	if err != nil {
+		return err
+	}
 	c := core.Custom{
 		Name:   name,
 		Text:   text,
-		Icon:   core.IconIfKnown(strCap(args, "icon", core.MaxIconLen), a.has),
+		Icon:   icon,
 		Color:  c1,
 		Color2: c2,
 		Effect: eff,
@@ -545,7 +547,7 @@ func (a *App) push(ctx context.Context, m core.Message, now time.Time) error {
 	def := a.set.MessageDur
 	if !m.Hold {
 		// Without a time of its own a message stays until its text has gone round once.
-		def = max(def, core.PassTime(render.Period(a.matrix, messageScreen(m))))
+		def = max(def, core.PassTime(render.Period(a.matrix, a.messageScreen(m))))
 	}
 	m = m.Normalize(def)
 	if err := a.queue.Push(m); err != nil {
@@ -626,7 +628,7 @@ func (a *App) infoRows() []render.InfoRow {
 func (a *App) clock(now time.Time) render.Clock {
 	c := render.Clock{Now: now, Use24h: a.set.Use24h(a.device24h)}
 	if a.set.ShowWeather && a.weather.Available && a.weather.Current != nil {
-		c.WeatherIcon = core.WeatherIcon(a.weather.Current.Condition, a.has)
+		c.WeatherIcon = core.WeatherIcon(a.weather.Current.Condition, a.hasSmall)
 		if t := a.weather.Current.Temperature; t != nil {
 			c.Temp = fmt.Sprintf("%.0f°", *t)
 		}
@@ -635,10 +637,11 @@ func (a *App) clock(now time.Time) render.Clock {
 }
 
 // messageScreen is m as the renderer takes it.
-func messageScreen(m core.Message) render.Message {
+func (a *App) messageScreen(m core.Message) render.Message {
 	return render.Message{
 		Text:        m.Text,
-		Icon:        m.Icon,
+		Icon:        m.Icon.Name,
+		Large:       m.Icon.IsLarge(a.set.LargeIcons),
 		Color:       m.Color,
 		Color2:      m.Color2,
 		Effect:      render.Effect(m.Effect),
@@ -649,10 +652,11 @@ func messageScreen(m core.Message) render.Message {
 	}
 }
 
-func customScreen(c core.Custom) render.Custom {
+func (a *App) customScreen(c core.Custom) render.Custom {
 	return render.Custom{
 		Text:        c.Text,
-		Icon:        c.Icon,
+		Icon:        c.Icon.Name,
+		Large:       c.Icon.IsLarge(a.set.LargeIcons),
 		Color:       c.Color,
 		Color2:      c.Color2,
 		Effect:      render.Effect(c.Effect),
@@ -688,7 +692,7 @@ func (a *App) slots(rows int, mus render.Music, playing bool, now time.Time) []c
 			period = render.Period(a.matrix, mus)
 		case core.KindCustom:
 			if c, ok := a.screens.Get(s.Screen.Name); ok && c.Duration <= 0 {
-				period = render.Period(a.matrix, customScreen(c))
+				period = render.Period(a.matrix, a.customScreen(c))
 			}
 		}
 		if period > 0 {
@@ -715,7 +719,7 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	if m, ok := a.queue.Current(now); ok {
 		a.showingMsg = true
 		a.nextShown = false
-		scr, start = messageScreen(m), a.queue.Started()
+		scr, start = a.messageScreen(m), a.queue.Started()
 		t := now.Sub(start)
 		deadline, _ = a.queue.Deadline()
 		rest = restFor(true, 0)
@@ -767,7 +771,7 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 			scr = mus
 		case core.KindCustom:
 			if cs, ok := a.screens.Get(cur.Name); ok {
-				scr = customScreen(cs)
+				scr = a.customScreen(cs)
 			}
 		}
 	}

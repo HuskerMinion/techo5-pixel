@@ -36,5 +36,10 @@ func TestEveryIconIsShown(t *testing.T) {
 				t.Errorf("%q picture %d: %q", ic.Name, i, p)
 			}
 		}
+		for i, p := range ic.Large {
+			if len(p) != 256 || strings.Trim(p, ".") == "" {
+				t.Errorf("%q large picture %d: %q", ic.Name, i, p)
+			}
+		}
 	}
 }
