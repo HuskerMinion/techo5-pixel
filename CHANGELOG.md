@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Your own icons. Draw an 8 by 8 icon or load a picture on the new icon maker page, and send it to the Show
+  from Home Assistant. It can have up to 8 pictures, and the Show keeps it after a restart.
+- An icon's name can have spaces: `light bulb` is the same as `light-bulb`.
+
 ## 0.3.0
 
 - Scrolling text is smooth. It moves one LED at a time, and far less is sent to the device.

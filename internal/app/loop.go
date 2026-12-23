@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
@@ -17,6 +18,11 @@ func Loop(ctx context.Context, a *App, events <-chan addonapi.Event, screens <-c
 	defer timer.Stop()
 	weather := time.NewTicker(weatherEvery)
 	defer weather.Stop()
+	defer func() {
+		if err := a.SaveIcons(nowFn(), true); err != nil {
+			log.Print(err)
+		}
+	}()
 	for {
 		wait := a.Step(ctx, nowFn())
 		if !timer.Stop() {
@@ -55,6 +61,7 @@ func Loop(ctx context.Context, a *App, events <-chan addonapi.Event, screens <-c
 		case <-weather.C:
 			opCtx, cancel := context.WithTimeout(ctx, opTimeout)
 			a.RefreshWeather(opCtx, nowFn())
+			_ = a.SaveIcons(nowFn(), false) // what waited; whoever sent it was told when it first failed
 			cancel()
 		case <-done:
 			return nil

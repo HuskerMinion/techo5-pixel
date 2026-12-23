@@ -338,6 +338,19 @@ func iconFrame(t time.Duration, n int) int {
 // drawIcon paints the named icon (each LED scale x scale) with its top left at x,y for time t; it
 // reports whether the name exists.
 func drawIcon(img *image.RGBA, name string, x, y, scale int, t time.Duration) bool {
+	if art, ok := ownIcon(name); ok {
+		for i, c := range art[iconFrame(t, len(art))] {
+			if c.A == 0 {
+				continue
+			}
+			for a := range scale {
+				for b := range scale {
+					img.SetRGBA(x+i%8*scale+a, y+i/8*scale+b, c)
+				}
+			}
+		}
+		return true
+	}
 	for _, ic := range iconList {
 		if ic.name != name {
 			continue

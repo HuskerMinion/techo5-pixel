@@ -37,7 +37,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer client.Close()
-	a, err := app.New(client, client.Welcome())
+	a, err := app.New(client, client.Welcome(), os.Getenv("TECHO5_ADDON_STATE"))
 	if err != nil {
 		cancel()
 		return err

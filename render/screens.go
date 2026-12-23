@@ -123,7 +123,7 @@ func drawInfo(img *image.RGBA, in Info, t time.Duration) {
 	r := in.Rows[0]
 	x := 2
 	if r.Icon != "" {
-		if !drawWeather16(img, r.Icon, 2, 2, t) {
+		if _, mine := ownIcon(r.Icon); mine || !drawWeather16(img, r.Icon, 2, 2, t) {
 			drawIcon(img, r.Icon, 2, 2, 2, t)
 		}
 		x = 22

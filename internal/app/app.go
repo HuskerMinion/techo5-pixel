@@ -33,6 +33,7 @@ const (
 	CmdScreen       = "screen"
 	CmdScreenClear  = "screen_clear"
 	CmdIndicator    = "indicator"
+	CmdIcon         = "icon"
 
 	maxInfoRows = 6
 	musicStale  = 15 * time.Minute // pushed music with no update for this long is no longer playing
@@ -113,6 +114,7 @@ type App struct {
 	dst        *image.RGBA
 	buf        bytes.Buffer
 	pics       album
+	icons      *core.OwnIcons
 	bg         string    // the scene the device has: its background
 	sent       []placed  // and what lies over it
 	scroll     *scroller // the text that moves, nil with none
@@ -128,8 +130,9 @@ type App struct {
 	drawLogAt time.Time     // when a failed picture was last logged
 }
 
-// New makes the app from what the daemon said in hello.
-func New(api API, w addonapi.Welcome) (*App, error) {
+// New makes the app from what the daemon said in hello. state is the folder the owner's icons are kept in,
+// "" for none.
+func New(api API, w addonapi.Welcome, state string) (*App, error) {
 	if w.Device.Width <= 0 || w.Device.Height <= 0 {
 		return nil, fmt.Errorf("this device has no screen: the pixel display is for the Echo Shows")
 	}
@@ -148,6 +151,11 @@ func New(api API, w addonapi.Welcome) (*App, error) {
 		canFace: slices.Contains(w.Capabilities, addonapi.CapScreenFace),
 	}
 	a.applyLocale(w.Device.TimeZone, w.Device.Clock24, w.Device)
+	var err error
+	if a.icons, err = core.LoadOwnIcons(state); err != nil {
+		log.Print(err)
+	}
+	a.showOwnIcons()
 	return a, nil
 }
 
@@ -222,7 +230,34 @@ func (a *App) setDisplayEntity(ctx context.Context, on bool) {
 	}
 }
 
+// showOwnIcons hands the owner's icons to the renderer.
+func (a *App) showOwnIcons() {
+	art := map[string]render.Art{}
+	for name, frames := range a.icons.All() {
+		art[name] = frames
+	}
+	render.SetOwn(art)
+}
+
+// setIcon keeps an icon the owner made, or deletes one.
+func (a *App) setIcon(args map[string]any, now time.Time) error {
+	picture, _ := args["picture"].(string)
+	changed, err := a.icons.Set(strCap(args, "name", core.MaxIconLen), picture)
+	if err != nil || !changed {
+		return err
+	}
+	a.showOwnIcons()
+	// The caller hears that it was not saved; the icon works until a restart.
+	return a.SaveIcons(now, false)
+}
+
+// SaveIcons writes the owner's icons when they changed and it is due (core.OwnIcons.Save).
+func (a *App) SaveIcons(now time.Time, last bool) error { return a.icons.Save(now, last) }
+
 func (a *App) has(name string) bool {
+	if a.icons != nil && a.icons.Has(name) {
+		return true
+	}
 	for _, n := range iconsFn() {
 		if n == name {
 			return true
@@ -365,6 +400,8 @@ func (a *App) command(ctx context.Context, c addonapi.CommandEvent, now time.Tim
 		err = a.setScreen(c.Args, now)
 	case CmdScreenClear:
 		a.screens.Clear()
+	case CmdIcon:
+		err = a.setIcon(c.Args, now)
 	case CmdIndicator:
 		err = a.setIndicator(c.Args)
 	default:

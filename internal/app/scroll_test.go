@@ -428,7 +428,7 @@ func TestShapeChangesAtOnce(t *testing.T) {
 func BenchmarkMinute(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		f := &fakeAPI{}
-		a, err := New(f, addonapi.Welcome{Device: addonapi.Device{Width: 960, Height: 480, TimeZone: "UTC"}})
+		a, err := New(f, addonapi.Welcome{Device: addonapi.Device{Width: 960, Height: 480, TimeZone: "UTC"}}, "")
 		if err != nil {
 			b.Fatal(err)
 		}

@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob: data:">
+<title>Pixel display icon maker</title>
+<style>
+:root { --bg:#f5f6f8; --card:#fff; --ink:#1a1f27; --soft:#5b6675; --line:#ccd3dc; --accent:#1767c4; color-scheme:light; }
+@media (prefers-color-scheme:dark) { :root { --bg:#12151a; --card:#1b2027; --ink:#e8edf4; --soft:#9aa7b8; --line:#38414d; --accent:#6db3ff; color-scheme:dark; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+main { max-width:860px; margin:0 auto; padding:24px 16px 48px; }
+h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:18px; margin:0 0 12px; }
+p { margin:0 0 12px; } .soft { color:var(--soft); font-size:14px; }
+.cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:16px; }
+section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:16px; }
+#grid { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; background:#0a0c10; padding:8px; border-radius:10px; max-width:344px; aspect-ratio:1; touch-action:none; user-select:none; }
+#grid button { border:0; border-radius:50%; padding:0; background:#1a1e25; cursor:crosshair; min-width:0; }
+#grid button:focus-visible, .sw:focus-visible { outline:2px solid #fff; outline-offset:1px; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+.sw { width:32px; height:32px; border-radius:50%; border:1px solid var(--line); cursor:pointer; padding:0; }
+.sw[aria-pressed=true] { box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--accent); }
+.off { background:#1a1e25; color:#9aa7b8; font-size:11px; }
+button.b, label.b { font:inherit; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; cursor:pointer; }
+button.main { background:var(--accent); border-color:var(--accent); color:var(--card); }
+button:disabled { opacity:.45; cursor:default; }
+label.b:focus-within { outline:2px solid var(--accent); }
+input[type=file] { position:absolute; opacity:0; width:1px; height:1px; }
+input[type=color] { width:40px; height:34px; padding:2px; border:1px solid var(--line); border-radius:8px; background:transparent; }
+.frames canvas { width:44px; height:44px; image-rendering:pixelated; background:#0a0c10; border-radius:6px; display:block; }
+.frames button { padding:3px; border:2px solid transparent; border-radius:9px; background:none; cursor:pointer; }
+.frames button[aria-pressed=true] { border-color:var(--accent); }
+#play { width:96px; height:96px; image-rendering:pixelated; background:#0a0c10; border-radius:8px; }
+.f { display:block; margin-bottom:12px; } .f input { display:block; width:100%; font:inherit; margin-top:4px; padding:7px 10px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:12px; font:13px/1.45 ui-monospace,monospace; }
+</style>
+</head>
+<body>
+<main>
+<h1>Pixel display icon maker</h1>
+<p>Draw an 8 by 8 icon or load a picture of your own, then send it to your Echo Show from Home Assistant.
+Everything stays in your browser.</p>
+
+<div class="cols">
+<section>
+<h2>1. Draw it</h2>
+<div id="grid" role="group" aria-label="The icon, 8 by 8"></div>
+<div class="row" id="swatches" role="group" aria-label="Color"></div>
+<div class="row">
+<label class="soft">Other color <input type="color" id="pick" value="#ff3040"></label>
+<button class="b" id="clear">Clear</button>
+<label class="b">Load a picture<input type="file" id="file" accept="image/png,image/gif,image/webp,image/jpeg"></label>
+</div>
+<p class="soft" id="note" role="status" style="margin-top:12px"></p>
+</section>
+
+<section>
+<h2>2. Animate it, if you like</h2>
+<p class="soft">Up to 8 pictures, one second each. One picture stands still.</p>
+<div class="row frames" id="frames"></div>
+<div class="row">
+<button class="b" id="add">Add a copy</button>
+<button class="b" id="del">Remove</button>
+</div>
+<div class="row"><canvas id="play" width="8" height="8" aria-label="Preview"></canvas></div>
+</section>
+</div>
+
+<section>
+<h2>3. Send it</h2>
+<div class="cols">
+<label class="f">Icon name<input id="name" value="my-icon" maxlength="32" autocomplete="off" spellcheck="false"></label>
+<label class="f">Your device's name in Home Assistant<input id="dev" value="kitchen" maxlength="64" autocomplete="off" spellcheck="false"></label>
+</div>
+<p>In Home Assistant, open <b>Developer Tools</b>, then <b>Actions</b>. Switch to YAML mode, paste this and
+press <b>Perform action</b>. Once is enough: the Show keeps the icon.</p>
+<pre id="out"></pre>
+<div class="row"><button class="b main" id="copy">Copy</button><span class="soft" id="copied" role="status"></span></div>
+</section>
+</main>
+
+<script>
+"use strict";
+const KEYS = "abcdefghijklmnop", MAXF = 8, OFF = null;
+const $ = id => document.getElementById(id);
+const basics = ["#ff3040","#ff7a00","#ffc400","#33dd66","#5ad1ff","#2f8cff","#c050ff","#b87333","#e8f0ff","#8a96a8"];
+const blank = () => Array(64).fill(OFF);
+let frames = [blank()], cur = 0, color = basics[0], tick = 0;
+
+// The nearest colors are joined until at most 16 are left; the one used more wins.
+function limit(fs) {
+  const count = new Map();
+  for (const f of fs) for (const c of f) if (c) count.set(c, (count.get(c) || 0) + 1);
+  const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), to = new Map();
+  let list = [...count.keys()].map(c => ({c, v: rgb(c), n: count.get(c), of: [c]}));
+  const joined = list.length > KEYS.length;
+  while (list.length > KEYS.length) {
+    let best = Infinity, a = 0, b = 1;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const d = list[i].v.reduce((s, x, k) => s + (x - list[j].v[k]) ** 2, 0);
+      if (d < best) { best = d; a = i; b = j; }
+    }
+    if (list[a].n < list[b].n) [a, b] = [b, a];
+    list[a].n += list[b].n; list[a].of.push(...list[b].of); list.splice(b, 1);
+  }
+  for (const e of list) for (const c of e.of) to.set(c, e.c);
+  return {fs: fs.map(f => f.map(c => c && to.get(c))), joined};
+}
+
+function picture() {
+  const {fs} = limit(frames), used = [...new Set(fs.flat().filter(Boolean))];
+  // An icon that is all off still names a color: the add-on wants its colors first.
+  const head = (used.length ? used : ["#ffffff"]).map((c, i) => KEYS[i] + "=" + c.slice(1)).join(" ");
+  return head + "|" + fs.map(f => f.map(c => c ? KEYS[used.indexOf(c)] : ".").join("")).join("|");
+}
+
+function paint(cv, f) {
+  const g = cv.getContext("2d"); g.clearRect(0, 0, 8, 8);
+  f.forEach((c, i) => { if (c) { g.fillStyle = c; g.fillRect(i % 8, i >> 3, 1, 1); } });
+}
+
+const cells = [];
+for (let i = 0; i < 64; i++) {
+  const b = document.createElement("button");
+  b.dataset.i = i; b.setAttribute("aria-label", `Row ${(i >> 3) + 1}, column ${i % 8 + 1}`);
+  $("grid").append(b); cells.push(b);
+}
+
+function draw() {
+  frames[cur].forEach((c, i) => { cells[i].style.background = c || ""; });
+  $("swatches").replaceChildren(...[...basics, ...(color && !basics.includes(color) ? [color] : []), OFF].map(c => {
+    const b = document.createElement("button");
+    b.className = "sw" + (c ? "" : " off"); b.title = b.ariaLabel = c || "Off";
+    if (c) b.style.background = c; else b.textContent = "off";
+    b.setAttribute("aria-pressed", String(c === color));
+    b.onclick = () => { color = c; draw(); };
+    return b;
+  }));
+  $("frames").replaceChildren(...frames.map((f, i) => {
+    const b = document.createElement("button"), cv = document.createElement("canvas");
+    cv.width = cv.height = 8; paint(cv, f); b.append(cv);
+    b.setAttribute("aria-label", `Picture ${i + 1}`); b.setAttribute("aria-pressed", String(i === cur));
+    b.onclick = () => { cur = i; draw(); };
+    return b;
+  }));
+  $("add").disabled = frames.length >= MAXF; $("del").disabled = frames.length < 2;
+  paint($("play"), frames[tick % frames.length]);
+  output();
+}
+
+function output() {
+  const name = $("name").value.toLowerCase().trim().replace(/\s+/g, "-").replace(/[^a-z0-9_-]/g, "") || "my-icon";
+  const dev = $("dev").value.toLowerCase().trim().replace(/[\s-]+/g, "_").replace(/[^a-z0-9_]/g, "") || "kitchen";
+  $("out").textContent = `action: esphome.${dev}_addon_command\ndata:\n  addon: techo5-pixel\n  command: icon\n` +
+    `  args: '${JSON.stringify({name, picture: picture()})}'\n`;
+  $("copied").textContent = "";
+}
+
+let drag = false, to = OFF;
+const at = e => document.elementFromPoint(e.clientX, e.clientY)?.dataset?.i;
+const set = i => { if (i !== undefined && frames[cur][i] !== to) { frames[cur][i] = to; draw(); } };
+$("grid").onpointerdown = e => {
+  const i = at(e); if (i === undefined) return;
+  e.preventDefault(); drag = true; to = frames[cur][i] === color ? OFF : color; set(i);
+};
+addEventListener("pointermove", e => { if (drag) set(at(e)); });
+addEventListener("pointerup", () => { drag = false; });
+addEventListener("pointercancel", () => { drag = false; });
+$("grid").onclick = e => { // the keyboard: a click no pointer made
+  const i = e.target.dataset.i;
+  if (e.detail === 0 && i !== undefined) { to = frames[cur][i] === color ? OFF : color; set(i); }
+};
+$("pick").oninput = e => { color = e.target.value; draw(); };
+$("clear").onclick = () => { frames[cur] = blank(); $("note").textContent = ""; draw(); };
+$("add").onclick = () => { frames.splice(cur + 1, 0, [...frames[cur]]); cur++; draw(); };
+$("del").onclick = () => { frames.splice(cur, 1); cur = Math.min(cur, frames.length - 1); draw(); };
+$("name").oninput = $("dev").oninput = output;
+
+// One picture as 64 colors: whole in the middle of the square, each LED the average of what it covers.
+function shrink(src, w, h) {
+  const n = Math.max(w, h), k = n <= 8 ? 1 : 8 / n, cv = document.createElement("canvas");
+  cv.width = cv.height = n <= 8 ? 8 : 64;
+  const g = cv.getContext("2d", {willReadFrequently: true}), s = cv.width / 8, dw = w * k * s, dh = h * k * s;
+  g.imageSmoothingEnabled = n > 8 && n % 8 !== 0 || n > 64; g.imageSmoothingQuality = "high";
+  g.drawImage(src, Math.floor((cv.width - dw) / 2), Math.floor((cv.height - dh) / 2), dw, dh);
+  const d = g.getImageData(0, 0, cv.width, cv.height).data, out = blank();
+  for (let i = 0; i < 64; i++) {
+    let r = 0, gr = 0, b = 0, a = 0;
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const p = 4 * (((i >> 3) * s + y) * cv.width + (i % 8) * s + x), q = d[p + 3];
+      r += d[p] * q; gr += d[p + 1] * q; b += d[p + 2] * q; a += q;
+    }
+    if (a / (s * s) < 128) continue;
+    const c = [r / a, gr / a, b / a].map(Math.round);
+    if (Math.max(...c) >= 24) out[i] = "#" + c.map(v => v.toString(16).padStart(2, "0")).join(""); // darker is off
+  }
+  return out;
+}
+
+$("file").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  const say = [];
+  try {
+    let got = [];
+    if (file.type === "image/gif" && "ImageDecoder" in window) {
+      const dec = new ImageDecoder({data: await file.arrayBuffer(), type: file.type});
+      await dec.tracks.ready; await dec.completed;
+      const n = dec.tracks.selectedTrack.frameCount, m = Math.min(n, MAXF);
+      for (let i = 0; i < m; i++) {
+        const {image} = await dec.decode({frameIndex: Math.floor(i * n / m)});
+        got.push(shrink(image, image.displayWidth, image.displayHeight)); image.close();
+      }
+      dec.close();
+      if (n > m) say.push(`It has ${n} pictures, so ${m} of them were kept.`);
+    } else {
+      const img = await createImageBitmap(file);
+      got.push(shrink(img, img.width, img.height));
+      if (img.width > 8 || img.height > 8) say.push("It was made smaller, so check how it looks.");
+      if (file.type === "image/gif") say.push("This browser reads only the first picture of a GIF.");
+    }
+    got = got.filter((f, i) => i === 0 || String(f) !== String(got[i - 1])); // the same twice in a row
+    const l = limit(got);
+    if (l.joined) say.push("Its colors were reduced to 16.");
+    frames = l.fs; cur = 0;
+    $("note").textContent = say.join(" ") || "Loaded.";
+  } catch {
+    $("note").textContent = "This picture could not be read. Try a PNG or a GIF.";
+  }
+  draw();
+};
+
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("out").textContent); $("copied").textContent = "Copied."; }
+  catch { getSelection().selectAllChildren($("out")); $("copied").textContent = "Selected. Press Ctrl+C to copy."; }
+};
+setInterval(() => { tick++; paint($("play"), frames[tick % frames.length]); }, 1000);
+draw();
+</script>
+</body>
+</html>

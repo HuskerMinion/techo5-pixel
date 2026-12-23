@@ -222,6 +222,47 @@ moon, phone, timer, fire, leak, fan, robot-vacuum, dishwasher, dryer, coffee, sh
 alarm animate once per second. The weather icons also have animated 16 by 16 versions for the information
 screen.
 
+### Make your own icons
+
+You can draw an icon, or load an 8 by 8 picture of your own.
+
+1. Open [docs/icon-maker.html](docs/icon-maker.html) here on GitHub, press **Download raw file**, and open
+   the file in your browser.
+2. Draw the icon, or load a PNG or a GIF. An icon can have up to 8 pictures, shown one second each.
+3. Give it a name, and copy the action it writes.
+4. In Home Assistant, open **Developer Tools**, then **Actions**. Paste it in YAML mode and press **Perform action**.
+
+The Show keeps the icon, so once is enough. Use its name in `icon` like any other:
+
+```yaml
+action: esphome.kitchen_addon_command
+data:
+  addon: techo5-pixel
+  command: message
+  args: '{"text": "Pizza is here", "icon": "pizza"}'
+```
+
+| Good to know | |
+| --- | --- |
+| How many | Up to 32 on each Show, in up to 16 colors each |
+| Change one | Send it again with the same name |
+| Delete one | Send `icon` with its `name` and no `picture` |
+| Replace a built-in icon | Use its name. Delete yours to get the built-in one back. |
+| More than one Show | Send it to each |
+
+Only load pictures you made or may use.
+
+You can also write one by hand. `picture` is the colors, a `|`, then 64 pixels, row by row. A dot is off,
+and spaces are skipped. Add another `|` and 64 more pixels for each further picture.
+
+```yaml
+action: esphome.kitchen_addon_command
+data:
+  addon: techo5-pixel
+  command: icon
+  args: '{"name": "my-heart", "picture": "r=ff3040|.rr..rr. rrrrrrrr rrrrrrrr rrrrrrrr .rrrrrr. ..rrrr.. ...rr... ........"}'
+```
+
 ## Settings
 
 These are on the add-on's card on the setup page.
@@ -256,9 +297,10 @@ pictures. After its first minute, a pinned message mostly rests and its border f
 To save work, icons stand still while text scrolls, while a border flashes, and on the clock face. On a
 Show 8, a flashing border stays lit while the text scrolls.
 
-The add-on itself writes no files. If a picture can't be drawn, it logs that once an hour at most. The
-rows, custom screens, indicators and messages you send are kept in memory and are gone after a restart.
-Only its settings are saved.
+Only its settings and your own icons are saved. The icons are one small file, written when you change one.
+If something sends new icons all day, the file is written about once an hour. The rows, custom screens,
+indicators and messages you send are kept in memory and are gone after a restart. If a picture can't be
+drawn, the add-on logs that once an hour at most.
 
 ## Build
 

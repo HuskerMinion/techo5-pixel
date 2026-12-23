@@ -78,7 +78,7 @@ func IconWords() map[string]string { return maps.Clone(iconNames) }
 
 // IconIfKnown returns the icon of name, or of another word for it, when has accepts it, or "".
 func IconIfKnown(name string, has func(string) bool) string {
-	name = strings.ToLower(strings.TrimSpace(name))
+	name = IconName(name)
 	if name != "" && has != nil && has(name) {
 		return name
 	}

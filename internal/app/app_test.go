@@ -155,7 +155,7 @@ func fakeRender(t *testing.T) *[]render.Screen {
 
 func newApp(t *testing.T, w, h int) (*App, *fakeAPI) {
 	f := &fakeAPI{t: t, screen: image.Pt(w, h)}
-	a, err := New(f, addonapi.Welcome{Device: addonapi.Device{Width: w, Height: h, TimeZone: "UTC"}})
+	a, err := New(f, addonapi.Welcome{Device: addonapi.Device{Width: w, Height: h, TimeZone: "UTC"}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestSizeChoice(t *testing.T) {
 	if a.matrix != render.Show8 {
 		t.Fatal(a.matrix)
 	}
-	if _, err := New(&fakeAPI{}, addonapi.Welcome{}); err == nil {
+	if _, err := New(&fakeAPI{}, addonapi.Welcome{}, ""); err == nil {
 		t.Fatal("a Dot has no screen")
 	}
 }
@@ -600,12 +600,12 @@ func TestMessageEndsOnTimeWhilePicturesFail(t *testing.T) {
 // A screen larger than the add-on API's picture limit is refused at the start, either way up.
 func TestScreenPastThePictureLimit(t *testing.T) {
 	for _, s := range [][2]int{{1920, 1080}, {1080, 1920}, {1281, 800}, {1280, 801}} {
-		if _, err := New(&fakeAPI{}, addonapi.Welcome{Device: addonapi.Device{Width: s[0], Height: s[1]}}); err == nil {
+		if _, err := New(&fakeAPI{}, addonapi.Welcome{Device: addonapi.Device{Width: s[0], Height: s[1]}}, ""); err == nil {
 			t.Errorf("%dx%d was taken", s[0], s[1])
 		}
 	}
 	for _, s := range [][2]int{{960, 480}, {1280, 800}, {800, 1280}} {
-		if _, err := New(&fakeAPI{}, addonapi.Welcome{Device: addonapi.Device{Width: s[0], Height: s[1]}}); err != nil {
+		if _, err := New(&fakeAPI{}, addonapi.Welcome{Device: addonapi.Device{Width: s[0], Height: s[1]}}, ""); err != nil {
 			t.Errorf("%dx%d: %v", s[0], s[1], err)
 		}
 	}

@@ -17,7 +17,7 @@ import (
 func faceApp(t *testing.T, w, h int) (*App, *fakeAPI) {
 	f := &fakeAPI{t: t, screen: image.Pt(w, h)}
 	a, err := New(f, addonapi.Welcome{Capabilities: []string{addonapi.CapScreen, addonapi.CapScreenFace},
-		Device: addonapi.Device{Width: w, Height: h, TimeZone: "UTC"}})
+		Device: addonapi.Device{Width: w, Height: h, TimeZone: "UTC"}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
