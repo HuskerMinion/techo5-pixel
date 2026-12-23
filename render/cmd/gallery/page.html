@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<!-- Written by render/cmd/gallery. Change page.html there, not docs/icons.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Pixel display icons</title>
+<style>
+:root { --bg:#f5f6f8; --card:#fff; --ink:#1a1f27; --soft:#5b6675; --line:#ccd3dc; --accent:#1767c4; color-scheme:light; }
+@media (prefers-color-scheme:dark) { :root { --bg:#12151a; --card:#1b2027; --ink:#e8edf4; --soft:#9aa7b8; --line:#38414d; --accent:#6db3ff; color-scheme:dark; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+main { max-width:860px; margin:0 auto; padding:24px 16px 48px; }
+h1 { font-size:26px; margin:0 0 4px; }
+p { margin:0 0 12px; } a { color:var(--accent); } .soft { color:var(--soft); font-size:14px; }
+.f { display:block; } .f input { display:block; width:100%; font:inherit; margin-top:4px; padding:7px 10px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; }
+#icons { list-style:none; margin:16px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; }
+#icons li { display:flex; flex-direction:column; align-items:center; text-align:center; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 8px; }
+#icons li[hidden] { display:none; }
+#icons canvas { width:80px; height:80px; padding:8px; image-rendering:pixelated; background:#0a0c10; border-radius:8px; }
+#icons b { margin-top:8px; font-weight:600; overflow-wrap:anywhere; }
+#icons .soft { font-size:13px; line-height:1.35; margin-bottom:8px; overflow-wrap:anywhere; }
+button.b { font:inherit; font-size:14px; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; margin-top:auto; cursor:pointer; }
+</style>
+</head>
+<body>
+<main>
+<h1>Pixel display icons</h1>
+<p>Every icon that is built in. Copy a name and use it as <code>icon</code> in Home Assistant. The smaller
+words under a name work too.</p>
+<p><a href="icon-maker.html">Make an icon of your own</a></p>
+<label class="f">Find an icon<input id="find" type="search" autocomplete="off" spellcheck="false"></label>
+<p class="soft" id="count" role="status" style="margin-top:12px"></p>
+<ul id="icons"></ul>
+<p class="soft">Brand names and logos belong to their owners.</p>
+</main>
+
+<script>
+"use strict";
+const ICONS = [/*ICONS*/];
+const $ = id => document.getElementById(id);
+let tick = 0;
+
+function paint(ic) {
+  const g = ic.cv.getContext("2d"), p = ic.pictures[tick % ic.pictures.length];
+  g.clearRect(0, 0, 8, 8);
+  for (let i = 0; i < 64; i++) if (p[i] !== ".") { g.fillStyle = ic.colors[p[i]]; g.fillRect(i % 8, i >> 3, 1, 1); }
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+for (const ic of ICONS) {
+  const name = el("b", ic.name), copy = el("button", "Copy name", "b");
+  ic.cv = el("canvas"); ic.cv.width = ic.cv.height = 8; ic.cv.setAttribute("aria-hidden", "true");
+  copy.setAttribute("aria-label", `Copy name ${ic.name}`);
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(ic.name); copy.textContent = "Copied"; }
+    catch { getSelection().selectAllChildren(name); copy.textContent = "Selected"; }
+    clearTimeout(ic.wait); ic.wait = setTimeout(() => { copy.textContent = "Copy name"; }, 2000);
+  };
+  ic.li = el("li"); ic.li.append(ic.cv, name, el("span", (ic.words || []).join(", "), "soft"), copy);
+  $("icons").append(ic.li); paint(ic);
+}
+
+function find() {
+  const q = $("find").value.toLowerCase().trim().replace(/\s+/g, "-");
+  let n = 0;
+  for (const ic of ICONS) {
+    const hit = [ic.name, ...(ic.words || [])].some(w => w.includes(q));
+    ic.li.hidden = !hit; n += hit;
+  }
+  $("count").textContent = n === 1 ? "1 icon" : `${n} icons`;
+}
+$("find").oninput = find;
+setInterval(() => { tick++; for (const ic of ICONS) if (ic.pictures.length > 1) paint(ic); }, 1000);
+find();
+</script>
+</body>
+</html>

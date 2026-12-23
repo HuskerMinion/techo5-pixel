@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<!-- Written by render/cmd/gallery. Change page.html there, not docs/icons.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Pixel display icons</title>
+<style>
+:root { --bg:#f5f6f8; --card:#fff; --ink:#1a1f27; --soft:#5b6675; --line:#ccd3dc; --accent:#1767c4; color-scheme:light; }
+@media (prefers-color-scheme:dark) { :root { --bg:#12151a; --card:#1b2027; --ink:#e8edf4; --soft:#9aa7b8; --line:#38414d; --accent:#6db3ff; color-scheme:dark; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+main { max-width:860px; margin:0 auto; padding:24px 16px 48px; }
+h1 { font-size:26px; margin:0 0 4px; }
+p { margin:0 0 12px; } a { color:var(--accent); } .soft { color:var(--soft); font-size:14px; }
+.f { display:block; } .f input { display:block; width:100%; font:inherit; margin-top:4px; padding:7px 10px; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; }
+#icons { list-style:none; margin:16px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; }
+#icons li { display:flex; flex-direction:column; align-items:center; text-align:center; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 8px; }
+#icons li[hidden] { display:none; }
+#icons canvas { width:80px; height:80px; padding:8px; image-rendering:pixelated; background:#0a0c10; border-radius:8px; }
+#icons b { margin-top:8px; font-weight:600; overflow-wrap:anywhere; }
+#icons .soft { font-size:13px; line-height:1.35; margin-bottom:8px; overflow-wrap:anywhere; }
+button.b { font:inherit; font-size:14px; border:1px solid var(--line); background:transparent; color:var(--ink); border-radius:8px; padding:6px 12px; margin-top:auto; cursor:pointer; }
+</style>
+</head>
+<body>
+<main>
+<h1>Pixel display icons</h1>
+<p>Every icon that is built in. Copy a name and use it as <code>icon</code> in Home Assistant. The smaller
+words under a name work too.</p>
+<p><a href="icon-maker.html">Make an icon of your own</a></p>
+<label class="f">Find an icon<input id="find" type="search" autocomplete="off" spellcheck="false"></label>
+<p class="soft" id="count" role="status" style="margin-top:12px"></p>
+<ul id="icons"></ul>
+<p class="soft">Brand names and logos belong to their owners.</p>
+</main>
+
+<script>
+"use strict";
+const ICONS = [
+{"name":"air-conditioner","words":["ac","air-conditioning","aircon"],"colors":{"a":"#e8f0ff","b":"#33dd66","c":"#4a5568","d":"#5ad1ff"},"pictures":["aaaaaaaaaaaaaabaaaaaaaaa.cccccc..........d..d..dd..d..d..d..d..d","aaaaaaaaaaaaaabaaaaaaaaa.cccccc..d..d..dd..d..d..d..d..d........"]},
+{"name":"alarm","words":["alarm-clock"],"colors":{"a":"#ff3040","b":"#e8f0ff","c":"#3a3f48","d":"#ffc400"},"pictures":["aa....aaa.aaaa.a.abbbba..abcbba..abccba..abbbba...aaaa...a....a.","dd....ddd.aaaa.d.abbbba..abcbba..abccba..abbbba...aaaa...a....a."]},
+{"name":"baby","colors":{"a":"#b87333","b":"#ffc400","c":"#5ad1ff"},"pictures":["...aa....bbbbbb.bbbbbbbbb.bbbb.bbbbbbbbbbbbccbbb.bbccbb...bbbb.."]},
+{"name":"battery","colors":{"a":"#d8d8d8","b":"#33dd66"},"pictures":["........aaaaaaa.abbbbba.abbbbbaaabbbbbaaabbbbba.aaaaaaa........."]},
+{"name":"bed","colors":{"a":"#b87333","b":"#e8f0ff","c":"#2f8cff"},"pictures":["........a.......a.......abbcccccabbcccccaaaaaaaaa......a........"]},
+{"name":"bell","colors":{"a":"#ffc400"},"pictures":["...aa.....aaaa...aaaaaa..aaaaaa..aaaaaa.aaaaaaaa...........aa...","...aa.....aaaa...aaaaaa..aaaaaa.aaaaaaa.aaaaaaa...........aa....","...aa.....aaaa...aaaaaa..aaaaaa..aaaaaa.aaaaaaaa...........aa...","...aa.....aaaa...aaaaaa..aaaaaa..aaaaaaa.aaaaaaa............aa.."]},
+{"name":"bike","words":["bicycle"],"colors":{"a":"#e8f0ff","b":"#ff3040","c":"#d8d8d8"},"pictures":[".aa.......b..aa...bbbb....b..b...ccbbcc.c..cc..cc..cc..c.cc..cc."]},
+{"name":"bitcoin","words":["btc"],"colors":{"a":"#ff7a00","b":"#e8f0ff"},"pictures":["..aaaa...abbbaa.aabaabaaaabbbaaaaabaabaaaabaabaa.abbbaa...aaaa.."]},
+{"name":"blinds","words":["shutters"],"colors":{"a":"#8a96a8","b":"#d8d8d8","c":"#ffc400"},"pictures":["aaaaaaaabbbbbbbb........bbbbbbbb........bbbbbbbb......c.......c."]},
+{"name":"book","colors":{"a":"#2f8cff","b":"#ffc400","c":"#e8f0ff"},"pictures":[".aaaaaa.aabbbba.aaaaaaa.aabbbaa.aaaaaaa.aaaaaaa.acccccc..aaaaaa."]},
+{"name":"bus","colors":{"a":"#ffc400","b":"#5ad1ff","c":"#ff3040","d":"#3a3f48","e":"#8a96a8"},"pictures":[".aaaaaaaabbabbababbabbabaaaaaaaaaaaaaaacaddaadda.ee..ee........."]},
+{"name":"cake","words":["birthday"],"colors":{"a":"#ff7a00","b":"#e8f0ff","c":"#c050ff","d":"#b87333","e":"#ffc400"},"pictures":["..a..a....b..b...cccccc.cbccbccbddddddddbbbbbbbbdddddddd........","..e..e....b..b...cccccc.cbccbccbddddddddbbbbbbbbdddddddd........"]},
+{"name":"calendar","colors":{"a":"#ff3040","b":"#e8f0ff","c":"#3a3f48"},"pictures":["a.a..a.aaaaaaaaabbbbbbbbbcbcbcbbbbbbbbbbbcbcbcbbbbbbbbbbbbbbbbbb"]},
+{"name":"camera","colors":{"a":"#d8d8d8","b":"#ff3040","c":"#3a3f48","d":"#2f8cff","e":"#5ad1ff"},"pictures":["..........aaa...aaaaaabaaacddcaaaadeedaaaacddcaaaaaaaaaa........"]},
+{"name":"car","colors":{"a":"#ff3040","b":"#5ad1ff","c":"#ffc400","d":"#8a96a8"},"pictures":["..........aaaa...abbaba.aabbabaacaaaaaaaaaaaaaaa.dd..dd........."]},
+{"name":"cardano","words":["ada"],"colors":{"a":"#2f8cff","b":"#5ad1ff"},"pictures":["a..aa..a.........a.bb.a...b..b....b..b...a.bb.a.........a..aa..a"]},
+{"name":"cat","colors":{"a":"#ff7a00","b":"#33dd66","c":"#e8f0ff","d":"#c050ff"},"pictures":["a......aaa....aaaaaaaaaaabaaaabaaaaaaaaacacddacaaaaaaaaa.aaaaaa."]},
+{"name":"charging","colors":{"a":"#d8d8d8","b":"#33dd66","c":"#3a3f48"},"pictures":["........aaaaaaa.abcccca.abccccaaabccccaaabcccca.aaaaaaa.........","........aaaaaaa.abbccca.abbcccaaabbcccaaabbccca.aaaaaaa.........","........aaaaaaa.abbbbca.abbbbcaaabbbbcaaabbbbca.aaaaaaa.........","........aaaaaaa.abbbbba.abbbbbaaabbbbbaaabbbbba.aaaaaaa........."]},
+{"name":"chart","words":["bar-chart","graph"],"colors":{"a":"#33dd66","b":"#ffc400","c":"#2f8cff","d":"#e8f0ff"},"pictures":["......aa......aa...bb.aa...bb.aacc.bb.aacc.bb.aacc.bb.aadddddddd"]},
+{"name":"check","colors":{"a":"#33dd66"},"pictures":["..............a......aa.a...aa..aa.aa....aaaa.....aa............"]},
+{"name":"clock","colors":{"a":"#e8f0ff","b":"#ff3040"},"pictures":["..aaaa...a.b..a.a..b...aa..b...aa..bbb.aa......a.a....a...aaaa.."]},
+{"name":"cloud","colors":{"a":"#8a96a8","b":"#e8f0ff"},"pictures":["..........aaa....abbba..abbbbbaaabbbbbba.aaaaaa................."]},
+{"name":"coffee","words":["tea"],"colors":{"a":"#d8d8d8","b":"#b87333","c":"#e8f0ff"},"pictures":["..a..a...a..a...bbbbbb..cccccccccccccc.ccccccc.ccccccccc.cccc...",".a..a.....a..a..bbbbbb..cccccccccccccc.ccccccc.ccccccccc.cccc..."]},
+{"name":"cross","words":["close"],"colors":{"a":"#ff3040"},"pictures":["aa....aaaaa..aaa.aaaaaa...aaaa....aaaa...aaaaaa.aaa..aaaaa....aa"]},
+{"name":"discord","colors":{"a":"#5865f2","b":"#e8f0ff"},"pictures":[".........aa..aa.aaaaaaaaaabaabaaaabaabaaaaaaaaaaaaa..aaa.a....a."]},
+{"name":"dishwasher","colors":{"a":"#d8d8d8","b":"#5ad1ff","c":"#e8f0ff","d":"#8a96a8"},"pictures":["aaaaaaaaa.b..b..a.c.c.c.a.c.c.c.a.c.c.c.addddddda.......aaaaaaaa","aaaaaaaaa...b..ba.c.c.c.a.c.c.c.a.c.c.c.addddddda.......aaaaaaaa"]},
+{"name":"disk","words":["hard-disk","hard-drive","storage"],"colors":{"a":"#e8f0ff","b":"#2f8cff"},"pictures":[".aaaaaa.aaaaaaaabbbbbbbbabbbbbbabaaaaaabbbbbbbbbabbbbbba.aaaaaa."]},
+{"name":"docker","colors":{"a":"#5ad1ff","b":"#2f8cff","c":"#e8f0ff"},"pictures":["...........a.....a.a.a.bbbbbbbbbbcbbbbb.bbbbbb...bbbb..........."]},
+{"name":"dog","colors":{"a":"#b87333","b":"#e8f0ff","c":"#3a3f48","d":"#ff3040"},"pictures":[".aaaaaa.aabbbbaaaacbbcaaaabbbbaa.bbccbb..bbbbbb...bddb.....dd..."]},
+{"name":"dollar","words":["money","usd"],"colors":{"a":"#33dd66"},"pictures":["...aa....aaaaaa.aa.aa....aaaaaa....aa.aa.aaaaaa....aa..........."]},
+{"name":"door","colors":{"a":"#3a3f48","b":"#ff7a00","c":"#ffc400"},"pictures":[".aaaaaa..abbbba..abbbba..abbbba..abbbca..abbbba..abbbba..aaaaaa."]},
+{"name":"doorbell","colors":{"a":"#d8d8d8","b":"#ffc400","c":"#ff7a00"},"pictures":[".aaaaaa..a....a..a.bb.a..abbbba..abbbba..a.bb.a..a....a..aaaaaa.",".aaaaaa..a....a..a.cc.a..acccca..acccca..a.cc.a..a....a..aaaaaa."]},
+{"name":"down","words":["arrow-down"],"colors":{"a":"#ff7a00"},"pictures":["...aa......aa......aa......aa...aaaaaaaa.aaaaaa...aaaa.....aa..."]},
+{"name":"download","colors":{"a":"#33dd66","b":"#e8f0ff"},"pictures":["...aa......aa......aa....aaaaaa...aaaa..b..aa..bb......bbbbbbbbb"]},
+{"name":"drop","colors":{"a":"#5ad1ff","b":"#e8f0ff"},"pictures":["...a.......a......aaa.....aaa....aaaaa...aabaa....aaa..........."]},
+{"name":"dryer","words":["tumble-dryer"],"colors":{"a":"#d8d8d8","b":"#ff7a00","c":"#ffc400","d":"#ff3040"},"pictures":["aaaaaaaaab....aaaaaaaaaaa.bbbb.aa.bcdb.aa.bdcb.aa..bb..aaaaaaaaa","aaaaaaaaab....aaaaaaaaaaa.bbbb.aa.bdcb.aa.bcdb.aa..bb..aaaaaaaaa"]},
+{"name":"ethereum","words":["eth"],"colors":{"a":"#e8f0ff","b":"#5865f2"},"pictures":["...ab.....aabb...aaabbb...aabb...a....b...aabb.....ab..........."]},
+{"name":"euro","words":["eur"],"colors":{"a":"#ffc400"},"pictures":["..aaaaa..aa...aaaaaaa....aa.....aaaaa....aa...aa..aaaaa........."]},
+{"name":"fan","colors":{"a":"#5ad1ff","b":"#e8f0ff"},"pictures":["...aa......aa......aa...aaabbaaaaaabbaaa...aa......aa......aa...","aa....aa.aa..aa...aaaa.....bb......bb.....aaaa...aa..aa.aa....aa"]},
+{"name":"fire","colors":{"a":"#ff3040","b":"#ff7a00","c":"#ffc400"},"pictures":["...a......aa......aba....abbba...abccba.abbccbbaaabccbaa.aaaaaa.","....a......aa.....aba....abbba..abcccba.abbccbaaaabccbaa.aaaaaa.","...a......aba....abbba...abbca..abbccba.abcccbbaaabccbaa.aaaaaa.","..a.......aa.....abba....abcba..abbccbaaabcccba.aabccbaa.aaaaaa."]},
+{"name":"fog","colors":{"a":"#8a96a8"},"pictures":[".........aaaaaa.........aaaaaaaa.........aaaaaa.........aaaaaaaa","..........aaaaaa.........aaaaaa.........aaaaaa...........aaaaaa."]},
+{"name":"followers","words":["subscribers"],"colors":{"a":"#5ad1ff","b":"#33dd66","c":"#2f8cff"},"pictures":["..aa......aa..b......bbb.cccc.b.cccccc..cccccc..cccccc.........."]},
+{"name":"fridge","words":["freezer","refrigerator"],"colors":{"a":"#5ad1ff","b":"#e8f0ff","c":"#4a5568","d":"#3a3f48"},"pictures":[".aaaaaa..aaaaba..aaaaba..cccccc..aaaaba..aaaaba..aaaaaa..d....d."]},
+{"name":"game-controller","words":["game","gamepad"],"colors":{"a":"#d8d8d8","b":"#3a3f48","c":"#ffc400","d":"#2f8cff","e":"#ff3040","f":"#33dd66"},"pictures":[".........aaaaaa.aabaaacaabbbadaeaabaaafaaaaaaaaaaa....aa........"]},
+{"name":"garage","words":["garage-door"],"colors":{"a":"#8a96a8","b":"#e8f0ff","c":"#4a5568"},"pictures":["...aa....aaaaaa.aaaaaaaaabbbbbbaaccccccaabbbbbbaaccccccaabbbbbba"]},
+{"name":"gift","words":["present"],"colors":{"a":"#ffc400","b":"#ff3040"},"pictures":["..a..a.....aa...bbbaabbbaaaaaaaabbbaabbbbbbaabbbbbbaabbb........"]},
+{"name":"github","colors":{"a":"#e8f0ff"},"pictures":["..aaaa...aaaaaa.aa.aa.aaaa....aaaa....aaaaa..aaaa.a..aa...a..a.."]},
+{"name":"headphones","words":["headset"],"colors":{"a":"#c050ff","b":"#e8f0ff"},"pictures":["..aaaa...a....a.a......aa......abb....bbbb....bbbb....bb........"]},
+{"name":"heart","colors":{"a":"#ff3040","b":"#e8f0ff"},"pictures":[".........aa..aa.aaaaaaaaaaaaaaaaaaaaaaaa.aaaaaa...aaaa.....aa...","..................aa.aa..aaaaaa..aaaaaa...aaaa.....aa...........",".........aa..aa.aaaabaaaaaabaaaaaaaaaaaa.aaaaaa...aaaa.....aa...","..................aa.aa..aaaaaa..aaaaaa...aaaa.....aa..........."]},
+{"name":"heat-pump","words":["heatpump"],"colors":{"a":"#d8d8d8","b":"#5ad1ff","c":"#ff3040","d":"#e8f0ff","e":"#2f8cff","f":"#8a96a8"},"pictures":["aaaaaaaaa.bb.acaabddbacaabddbaeaa.bb.aeaaaaaaaaa.f....f.........","aaaaaaaaab..bacaa.dd.acaa.dd.aeaab..baeaaaaaaaaa.f....f........."]},
+{"name":"home","colors":{"a":"#ff7a00","b":"#e8f0ff"},"pictures":["...aa.....aaaa...aaaaaa.aaaaaaaa.bbbbbb..bb..bb..bb..bb..bbbbbb."]},
+{"name":"info","colors":{"a":"#2f8cff","b":"#e8f0ff"},"pictures":["..aaaa...aabbaa.aaaaaaaaaaabbaaaaaabbaaaaaabbaaa.aabbaa...aaaa.."]},
+{"name":"instagram","words":["insta"],"colors":{"a":"#c050ff","b":"#e8f0ff","c":"#ff3040","d":"#ff7a00","e":"#ffc400"},"pictures":[".aaaaaa.a....b.aa..aa..cc.c..c.cc.c..c.cd..dd..cd......d.eedddd."]},
+{"name":"inverter","words":["solar-inverter"],"colors":{"a":"#d8d8d8","b":"#ffc400","c":"#33dd66","d":"#8a96a8"},"pictures":["aaaaaaaaa......aa.bb...aab..b..aa....bbaa......aaaaaaaca.d....d.","aaaaaaaaa......aabb....aa..b..baa...bb.aa......aaaaaaaca.d....d."]},
+{"name":"key","colors":{"a":"#ffc400"},"pictures":[".........aaa....a...a...a...aaaaa...a.aa.aaa..a................."]},
+{"name":"laptop","words":["computer","notebook"],"colors":{"a":"#d8d8d8","b":"#2f8cff","c":"#5ad1ff","d":"#8a96a8"},"pictures":[".........aaaaaa..abbbba..abccba..abbbba..aaaaaa.dddddddd........"]},
+{"name":"leak","colors":{"a":"#5ad1ff","b":"#e8f0ff","c":"#2f8cff"},"pictures":["...a......aaa.....aba......a......................cccc.....cc...","...........a......aaa.....aba......a..............cccc...c.cc.c.","...................a......aaa.....aba......a.....c.cc.c...cccc..","...................................a......aba...c.cccc.c.cccccc."]},
+{"name":"light-bulb","colors":{"a":"#ffc400","b":"#8a96a8"},"pictures":["..aaaa...aaaaaa..aaaaaa..aaaaaa...aaaa....bbbb....bbbb.....bb..."]},
+{"name":"like","words":["thumbs-up"],"colors":{"a":"#ffc400","b":"#2f8cff","c":"#ff7a00"},"pictures":["....a......aa......aa...bbaaaaaabbaaacccbbaaaaaabbaaacc.bb.aaaa."]},
+{"name":"lock","colors":{"a":"#8a96a8","b":"#ffc400","c":"#3a3f48"},"pictures":["..aaaa...a....a..a....a.bbbbbbbbbbbccbbbbbbccbbbbbbbbbbbbbbbbbbb"]},
+{"name":"mail","words":["email"],"colors":{"a":"#e8f0ff"},"pictures":["........aaaaaaaaaa....aaa.a..a.aa..aa..aa......aaaaaaaaa........"]},
+{"name":"medicine","words":["pill","pills"],"colors":{"a":"#ff3040","b":"#e8f0ff"},"pictures":["....aaa....aaaaa..aaaaaa.baaaaa.bbbbaa..bbbbb...bbbbb....bbb...."]},
+{"name":"memory","words":["ram"],"colors":{"a":"#33dd66","b":"#3a3f48","c":"#ffc400"},"pictures":["........aaaaaaaaabbaabbaabbaabbaaaaaaaaaccccc.cc................"]},
+{"name":"microphone","words":["mic"],"colors":{"a":"#e8f0ff","b":"#8a96a8"},"pictures":["...aa.....aaaa....aaaa..b.aaaa.bb..aa..b.bbbbbb....bb.....bbbb.."]},
+{"name":"microwave","colors":{"a":"#d8d8d8","b":"#33dd66","c":"#ffc400","d":"#3a3f48"},"pictures":["........aaaaaaaaa.....aba.ccc.aaa.ccc.ada.....adaaaaaaaa........"]},
+{"name":"moon","colors":{"a":"#ffc400","b":"#e8f0ff"},"pictures":["..aaa....aa.....aa......aa......aa.......aa...aa..aaaaa.........","..aaa.b..aa.....aa...b..aa......aa.......aa...aa..aaaaa........."]},
+{"name":"music-note","colors":{"a":"#c050ff"},"pictures":["....aaaa....a..a....a..a....a..a..aaa.aa.aaaa.aa..aa............","............aaaa....a..a....a..a....a..a..aaa.aa.aaaa.aa..aa....","....aaaa....a..a....a..a....a..a..aaa.aa.aaaa.aa..aa............","...aaaa....a..a....a..a....a..a..aaa.aa.aaaa.aa..aa............."]},
+{"name":"no-internet","words":["no-wifi","offline"],"colors":{"a":"#8a96a8","b":"#ff3040"},"pictures":["..aaaa...a....a.a..aa..a..a..a.............a.b.b...a..b......b.b"]},
+{"name":"oven","colors":{"a":"#d8d8d8","b":"#ff3040","c":"#e8f0ff","d":"#ff7a00","e":"#ffc400"},"pictures":["aaaaaaaaabababaaaaaaaaaaa.cccc.aa......aa.deed.aa.dddd.aaaaaaaaa"]},
+{"name":"package","words":["parcel"],"colors":{"a":"#b87333","b":"#ffc400","c":"#e8f0ff"},"pictures":["........aaabbaaaaaabbaaaaaabbaaaaaaaaaaaaaaaaaaaaaaaaccaaaaaaaaa"]},
+{"name":"partly-cloudy","colors":{"a":"#ffc400","b":"#8a96a8","c":"#e8f0ff","d":"#ff7a00"},"pictures":["a..a.bb..aa.bccbaaaabccb.abbcccba.bccccb..bbbbbb................","...d.bb.daa.bccbaaaabccb.dbbcccb..bccccb..bbbbbb................"]},
+{"name":"people","words":["family"],"colors":{"a":"#5ad1ff","b":"#ffc400","c":"#2f8cff","d":"#ff7a00"},"pictures":[".........aa..bb..aa..bb.........ccccddddccccddddccccdddd........"]},
+{"name":"person","words":["user"],"colors":{"a":"#5ad1ff","b":"#2f8cff"},"pictures":["...aa.....aaaa.....aa....bbbbbb.bbbbbbbbb.bbbb.b..b..b....b..b.."]},
+{"name":"phone","colors":{"a":"#33dd66","b":"#e8f0ff"},"pictures":[".aaaaaa.aaaaaaaaaa.aa.aa...aa.....aaaa...aabbaa..aabbaa..aaaaaa.","aaaaaaaaaa....aa...aa......aa.....aaaa...aabbaa..aabbaa..aaaaaa."]},
+{"name":"plane","words":["airplane","flight"],"colors":{"a":"#e8f0ff"},"pictures":["...aa......aa.....aaaa..aaaaaaaaaa.aa.aa...aa.....aaaa...a.aa.a."]},
+{"name":"plant","colors":{"a":"#33dd66","b":"#1c7a38","c":"#b87333"},"pictures":[".aa..aa.aabaabaa.aabbaa....bb.....cccc...cccccc...cccc....cccc.."]},
+{"name":"plug","words":["outlet"],"colors":{"a":"#d8d8d8","b":"#e8f0ff","c":"#8a96a8"},"pictures":["..a..a....a..a...bbbbbb..bbbbbb..bbbbbb...bbbb.....cc......cc..."]},
+{"name":"power-meter","words":["electricity","electricity-meter","energy"],"colors":{"a":"#d8d8d8","b":"#e8f0ff","c":"#3a3f48","d":"#ff3040","e":"#ffc400"},"pictures":["aaaaaaaaabcbcbdaaaaaaaaaa...ee.aa..ee..aa.eeee.aa..ee..aaaeaaaaa"]},
+{"name":"price-down","words":["trending-down"],"colors":{"a":"#e8f0ff","b":"#ff3040"},"pictures":["a.......ab......a.b.b...a..b.b.ba.....bba....bbba.......aaaaaaaa"]},
+{"name":"price-up","words":["trending-up"],"colors":{"a":"#e8f0ff","b":"#33dd66"},"pictures":["a...bbbba.....bba.b..b.bab.bb..ba.......a.......a.......aaaaaaaa"]},
+{"name":"processor","words":["chip","cpu"],"colors":{"a":"#ffc400","b":"#4a5568","c":"#2f8cff","d":"#5ad1ff"},"pictures":[".a.aa.a.abbbbbba.bccccb.abcddcbaabcddcba.bccccb.abbbbbba.a.aa.a."]},
+{"name":"question","colors":{"a":"#ffc400"},"pictures":["..aaaa...aa..aa......aa.....aa.....aa..............aa..........."]},
+{"name":"radiator","words":["heater","heating"],"colors":{"a":"#ff7a00","b":"#d8d8d8"},"pictures":[".a..a..aa..a..a.........bbbbbbbbbb.bb.bbbb.bb.bbbbbbbbbbb......b","a..a..a..a..a..a........bbbbbbbbbb.bb.bbbb.bb.bbbbbbbbbbb......b"]},
+{"name":"radio","colors":{"a":"#d8d8d8","b":"#b87333","c":"#3a3f48","d":"#ffc400","e":"#ff3040"},"pictures":["......a......a......a...bbbbbbbbbcccbddbbcccbbbbbcccbebbbbbbbbbb"]},
+{"name":"rain","colors":{"a":"#8a96a8","b":"#e8f0ff","c":"#5ad1ff"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...c..c...c..c..c........","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa..c..c..c..c..c.....c..c.","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....c..c...c..c...c..c..c","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa.....c..c...c..c...c..c.."]},
+{"name":"robot-mower","words":["lawn-mower","lawnmower","mower"],"colors":{"a":"#ff3040","b":"#ff7a00","c":"#33dd66","d":"#8a96a8","e":"#1c7a38"},"pictures":[".................a......bbbb....bbbbbc.cdd.ddccceeeeeeee........","..................a......bbbb....bbbbb.cedd.ddcceeeeeeee........","...................a......bbbb....bbbbbceedd.ddceeeeeeee........","....................a......bbbb....bbbbbeeedd.ddeeeeeeee........"]},
+{"name":"robot-vacuum","words":["vacuum"],"colors":{"a":"#d8d8d8","b":"#5ad1ff","c":"#3a3f48","d":"#33dd66"},"pictures":["..aaaa...abbbba.accccccaaccdcccaaccccccaacccccca.acccca...aaaa..","..aaaa...abccca.acccccbaaccdcccaaccccccaacccccca.acccca...aaaa..","..aaaa...acccca.accccccaaccdcccaaccccccaacccccca.abbbba...aaaa..","..aaaa...accbca.abcccccaaccdcccaaccccccaacccccca.acccca...aaaa.."]},
+{"name":"server","words":["nas"],"colors":{"a":"#d8d8d8","b":"#33dd66","c":"#ffc400","d":"#3a3f48"},"pictures":["aaaaaaaaabcaadda........aaaaaaaaabdaadda........aaaaaaaaabcaadda","aaaaaaaaabdaadda........aaaaaaaaabcaadda........aaaaaaaaabdaadda"]},
+{"name":"shopping","words":["cart"],"colors":{"a":"#d8d8d8","b":"#ff7a00"},"pictures":["aa.......a.......abbbbbb.abbbbbb.abbbbb..aaaaa...........a...a.."]},
+{"name":"shower","colors":{"a":"#8a96a8","b":"#d8d8d8","c":"#5ad1ff"},"pictures":["aaaaa...a...a...a.bbbbb.a.......a.c.c.c.a.......a.c.c.c.a.......","aaaaa...a...a...a.bbbbb.a.c.c.c.a.......a.c.c.c.a.......a.c.c.c."]},
+{"name":"snow","colors":{"a":"#8a96a8","b":"#e8f0ff"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...b..b...b..b..b..b..b..","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa..b..b..b..b..b.....b..b.","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....b..b...b..b...b..b..b","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa...b..b.....b..b...b..b.."]},
+{"name":"solar","colors":{"a":"#ffc400","b":"#e8f0ff","c":"#2f8cff"},"pictures":["aaa.....aaa.....aa.......bbbbbbb.bccbccb.bbbbbbb.bccbccb.bbbbbbb"]},
+{"name":"speaker","words":["loudspeaker"],"colors":{"a":"#b87333","b":"#d8d8d8","c":"#3a3f48"},"pictures":[".aaaaaa..aabbaa..aaaaaa..aabbaa..abccba..abccba..aabbaa..aaaaaa."]},
+{"name":"storm","colors":{"a":"#8a96a8","b":"#e8f0ff","c":"#ffc400","d":"#4a5568"},"pictures":["..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....cc.....cc.......c....","..aaa....addba..abddbaaaabbbbbba.aaaaaa...cbb....ccb......c.....","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa............c............","..aaa....abbba..abbbbbaaabbbbbba.aaaaaa....bb.....bbc......c...."]},
+{"name":"sun","colors":{"a":"#ffc400","b":"#ff7a00"},"pictures":["...a....a..a..a..aaaaa..aaaaaaaa.aaaaa..a..a..a....a............","...a.....b.a.b....aaa...aaaaaaaa..aaa....b.a.b.....a............","...b....a..a..a..aaaaa..baaaaaab.aaaaa..a..a..a....b............","..a.a.....aaa....aaaaa...aaaaa...aaaaa....aaa.....a.a..........."]},
+{"name":"sunrise","colors":{"a":"#e8f0ff","b":"#ffc400","c":"#2f8cff"},"pictures":["...aa.....aaaa............bbbb...bbbbbb.bbbbbbbbcccccccc........"]},
+{"name":"sunset","colors":{"a":"#e8f0ff","b":"#ff7a00","c":"#2f8cff"},"pictures":["..aaaa.....aa.............bbbb...bbbbbb.bbbbbbbbcccccccc........"]},
+{"name":"thermometer","colors":{"a":"#e8f0ff","b":"#ff3040"},"pictures":["..aaa....a...a...a.b.a...a.b.a...a.b.a..abbbbba.abbbbba..aaaaa.."]},
+{"name":"timer","colors":{"a":"#d8d8d8","b":"#e8f0ff","c":"#ffc400","d":"#3a3f48"},"pictures":["aaaaaaaa.bcbccb...cccc.....cc......dd.....dddd...dddddd.aaaaaaaa","aaaaaaaa.bddddb...cccc.....cc......cd.....ddcd...dddcdd.aaaaaaaa","aaaaaaaa.bddddb...ddcd.....cd......cd.....dccd...cccccc.aaaaaaaa","aaaaaaaa.bddddb...dddd.....dd......dd.....cccc...cccccc.aaaaaaaa"]},
+{"name":"toilet","colors":{"a":"#e8f0ff","b":"#8a96a8"},"pictures":["aaa.....aaa.....aaa.....aabbbbbb.aaaaaaa..aaaaa...aaaa....aaaaa."]},
+{"name":"train","colors":{"a":"#ff3040","b":"#5ad1ff","c":"#ffc400","d":"#8a96a8"},"pictures":[".aaaaaa.abbbbbbaabbbbbbaaaaaaaaaacaaaacaaaaaaaaa.dd..dd.dd....dd"]},
+{"name":"trash","words":["garbage"],"colors":{"a":"#d8d8d8","b":"#8a96a8"},"pictures":["...aa...aaaaaaaa.........bababa..bababa..bababa..bababa..bbbbbb."]},
+{"name":"tree","words":["christmas-tree"],"colors":{"a":"#33dd66","b":"#b87333"},"pictures":["...aa.....aaaa.....aa.....aaaa...aaaaaa.aaaaaaaa...bb......bb..."]},
+{"name":"tv","words":["television"],"colors":{"a":"#d8d8d8","b":"#2f8cff","c":"#5ad1ff","d":"#3a3f48"},"pictures":[".a....a...a..a..aaaaaaaaabbbbbbaabccbbbaabbbbbbaaaaaaaaa..d..d.."]},
+{"name":"twitch","colors":{"a":"#c050ff","b":"#e8f0ff"},"pictures":[".aaaaaaaabbbbbbaabbababaabbababaabbbbbbaaaaaaaa...aa......a....."]},
+{"name":"umbrella","colors":{"a":"#c050ff","b":"#d8d8d8"},"pictures":["...aa....aaaaaa.aaaaaaaaa.ab.a.a...b.......b.....b.b......b....."]},
+{"name":"up","words":["arrow-up"],"colors":{"a":"#33dd66"},"pictures":["...aa.....aaaa...aaaaaa.aaaaaaaa...aa......aa......aa......aa..."]},
+{"name":"upload","colors":{"a":"#5ad1ff","b":"#e8f0ff"},"pictures":["...aa.....aaaa...aaaaaa....aa......aa...b..aa..bb......bbbbbbbbb"]},
+{"name":"warning","colors":{"a":"#ffc400","b":"#ff3040","c":"#ff7a00","d":"#e8f0ff"},"pictures":["...aa......aa.....abba....abba...aabbaa..aaaaaa.aaabbaaaaaaaaaaa","...cc......cc.....cddc....cddc...ccddcc..cccccc.cccddccccccccccc"]},
+{"name":"washer","words":["washing-machine"],"colors":{"a":"#d8d8d8","b":"#ff3040","c":"#3a3f48","d":"#5ad1ff","e":"#2f8cff","f":"#e8f0ff"},"pictures":["aaaaaaaaab.aaacaaaaaaaaaa.dddd.aa.deed.aa.dddd.aa..dd..aaaaaaaaa","aaaaaaaaab.aaacaaaaaaaaaa.fddd.aa.defd.aa.eded.aa..ee..aaaaaaaaa","aaaaaaaaab.aaacaaaaaaaaaa.ddfd.aa.efde.aa.ddde.aa..ed..aaaaaaaaa","aaaaaaaaab.aaacaaaaaaaaaa.dedd.aa.eddf.aa.fded.aa..dd..aaaaaaaaa"]},
+{"name":"wifi","words":["wi-fi"],"colors":{"a":"#5ad1ff"},"pictures":["..........aaaa...a....a.a..aa..a..a..a.............aa......aa..."]},
+{"name":"wind","colors":{"a":"#5ad1ff"},"pictures":["..........aaaaa.......a.aaaaaa.a.........aaaaa.......a...aaaaa..","...........aaaa........a.aaaaaa...........aaaaa.......a...aaaa..",".........aaaaa.......a....aaaaa............aaaa........aaaaaa...","........aaaaa.......a......aaaa.........aaaaaa........a....aaaa."]},
+{"name":"window","colors":{"a":"#e8f0ff","b":"#5ad1ff","c":"#b87333"},"pictures":["aaaaaaaaabbaabbaabbaabbaaaaaaaaaabbaabbaabbaabbaaaaaaaaacccccccc"]},
+{"name":"youtube","words":["yt"],"colors":{"a":"#ff3040","b":"#e8f0ff"},"pictures":[".........aaaaaa.aabbaaaaaabbbbaaaabbbbaaaabbaaaa.aaaaaa........."]}
+];
+const $ = id => document.getElementById(id);
+let tick = 0;
+
+function paint(ic) {
+  const g = ic.cv.getContext("2d"), p = ic.pictures[tick % ic.pictures.length];
+  g.clearRect(0, 0, 8, 8);
+  for (let i = 0; i < 64; i++) if (p[i] !== ".") { g.fillStyle = ic.colors[p[i]]; g.fillRect(i % 8, i >> 3, 1, 1); }
+}
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+for (const ic of ICONS) {
+  const name = el("b", ic.name), copy = el("button", "Copy name", "b");
+  ic.cv = el("canvas"); ic.cv.width = ic.cv.height = 8; ic.cv.setAttribute("aria-hidden", "true");
+  copy.setAttribute("aria-label", `Copy name ${ic.name}`);
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(ic.name); copy.textContent = "Copied"; }
+    catch { getSelection().selectAllChildren(name); copy.textContent = "Selected"; }
+    clearTimeout(ic.wait); ic.wait = setTimeout(() => { copy.textContent = "Copy name"; }, 2000);
+  };
+  ic.li = el("li"); ic.li.append(ic.cv, name, el("span", (ic.words || []).join(", "), "soft"), copy);
+  $("icons").append(ic.li); paint(ic);
+}
+
+function find() {
+  const q = $("find").value.toLowerCase().trim().replace(/\s+/g, "-");
+  let n = 0;
+  for (const ic of ICONS) {
+    const hit = [ic.name, ...(ic.words || [])].some(w => w.includes(q));
+    ic.li.hidden = !hit; n += hit;
+  }
+  $("count").textContent = n === 1 ? "1 icon" : `${n} icons`;
+}
+$("find").oninput = find;
+setInterval(() => { tick++; for (const ic of ICONS) if (ic.pictures.length > 1) paint(ic); }, 1000);
+find();
+</script>
+</body>
+</html>

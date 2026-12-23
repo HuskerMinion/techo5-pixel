@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 35 new icons: heating and cooling, computers, sound and games, money, and nine brands such as YouTube and
+  Bitcoin. Some other words for them work too, like `ac`, `cpu` and `btc`.
+- A new page shows every built-in icon, moving, with a button that copies its name.
+
 ## 0.4.0
 
 - Your own icons. Draw an 8 by 8 icon or load a picture on the new icon maker page, and send it to the Show

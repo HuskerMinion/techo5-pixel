@@ -128,3 +128,6 @@ func Cells(matrix *image.RGBA, r image.Rectangle, pitch int, shape Shape) *image
 
 // Icons is the names of the built-in 8x8 icons.
 func Icons() []string { return icons() }
+
+// BuiltIn is the pictures of a built-in icon, or nil for a name that is not one.
+func BuiltIn(name string) Art { return builtIn(name) }

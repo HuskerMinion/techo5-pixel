@@ -13,6 +13,7 @@ var iconPalette = map[byte]color.RGBA{
 	'r': {0xff, 0x30, 0x40, 255}, 'G': {0x33, 0xdd, 0x66, 255}, 'p': {0xc0, 0x50, 0xff, 255},
 	'k': {0x3a, 0x3f, 0x48, 255}, 's': {0xd8, 0xd8, 0xd8, 255}, 'n': {0xb8, 0x73, 0x33, 255},
 	'e': {0x4a, 0x55, 0x68, 255}, 'd': {0x1c, 0x7a, 0x38, 255},
+	'i': {0x58, 0x65, 0xf2, 255},
 }
 
 type namedIcon struct {
@@ -313,6 +314,119 @@ var iconList = []namedIcon{
 	{"question", [][8]string{
 		{"..yyyy..", ".yy..yy.", ".....yy.", "....yy..", "...yy...", "........", "...yy...", "........"},
 	}},
+	{"air-conditioner", [][8]string{
+		{"wwwwwwww", "wwwwwwGw", "wwwwwwww", ".eeeeee.", "........", ".c..c..c", "c..c..c.", ".c..c..c"},
+		{"wwwwwwww", "wwwwwwGw", "wwwwwwww", ".eeeeee.", ".c..c..c", "c..c..c.", ".c..c..c", "........"},
+	}},
+	{"radiator", [][8]string{
+		{".o..o..o", "o..o..o.", "........", "ssssssss", "ss.ss.ss", "ss.ss.ss", "ssssssss", "s......s"},
+		{"o..o..o.", ".o..o..o", "........", "ssssssss", "ss.ss.ss", "ss.ss.ss", "ssssssss", "s......s"},
+	}},
+	{"heat-pump", [][8]string{
+		{"ssssssss", "s.cc.srs", "scwwcsrs", "scwwcsbs", "s.cc.sbs", "ssssssss", ".g....g.", "........"},
+		{"ssssssss", "sc..csrs", "s.ww.srs", "s.ww.sbs", "sc..csbs", "ssssssss", ".g....g.", "........"},
+	}},
+	{"robot-mower", [][8]string{
+		{"........", "........", ".r......", "oooo....", "oooooG.G", "gg.ggGGG", "dddddddd", "........"},
+		{"........", "........", "..r.....", ".oooo...", ".ooooo.G", "dgg.ggGG", "dddddddd", "........"},
+		{"........", "........", "...r....", "..oooo..", "..oooooG", "ddgg.ggG", "dddddddd", "........"},
+		{"........", "........", "....r...", "...oooo.", "...ooooo", "dddgg.gg", "dddddddd", "........"},
+	}},
+	{"power-meter", [][8]string{
+		{"ssssssss", "swkwkwrs", "ssssssss", "s...yy.s", "s..yy..s", "s.yyyy.s", "s..yy..s", "ssysssss"},
+	}},
+	{"inverter", [][8]string{
+		{"ssssssss", "s......s", "s.yy...s", "sy..y..s", "s....yys", "s......s", "ssssssGs", ".g....g."},
+		{"ssssssss", "s......s", "syy....s", "s..y..ys", "s...yy.s", "s......s", "ssssssGs", ".g....g."},
+	}},
+	{"server", [][8]string{
+		{"ssssssss", "sGysskks", "........", "ssssssss", "sGksskks", "........", "ssssssss", "sGysskks"},
+		{"ssssssss", "sGksskks", "........", "ssssssss", "sGysskks", "........", "ssssssss", "sGksskks"},
+	}},
+	{"processor", [][8]string{
+		{".y.yy.y.", "yeeeeeey", ".ebbbbe.", "yebccbey", "yebccbey", ".ebbbbe.", "yeeeeeey", ".y.yy.y."},
+	}},
+	{"memory", [][8]string{
+		{"........", "GGGGGGGG", "GkkGGkkG", "GkkGGkkG", "GGGGGGGG", "yyyyy.yy", "........", "........"},
+	}},
+	{"disk", [][8]string{
+		{".wwwwww.", "wwwwwwww", "bbbbbbbb", "wbbbbbbw", "bwwwwwwb", "bbbbbbbb", "wbbbbbbw", ".wwwwww."},
+	}},
+	{"upload", [][8]string{
+		{"...cc...", "..cccc..", ".cccccc.", "...cc...", "...cc...", "w..cc..w", "w......w", "wwwwwwww"},
+	}},
+	{"download", [][8]string{
+		{"...GG...", "...GG...", "...GG...", ".GGGGGG.", "..GGGG..", "w..GG..w", "w......w", "wwwwwwww"},
+	}},
+	{"no-internet", [][8]string{
+		{"..gggg..", ".g....g.", "g..gg..g", "..g..g..", "........", "...g.r.r", "...g..r.", ".....r.r"},
+	}},
+	{"laptop", [][8]string{
+		{"........", ".ssssss.", ".sbbbbs.", ".sbccbs.", ".sbbbbs.", ".ssssss.", "gggggggg", "........"},
+	}},
+	{"radio", [][8]string{
+		{"......s.", ".....s..", "....s...", "nnnnnnnn", "nkkknyyn", "nkkknnnn", "nkkknrnn", "nnnnnnnn"},
+	}},
+	{"speaker", [][8]string{
+		{".nnnnnn.", ".nnssnn.", ".nnnnnn.", ".nnssnn.", ".nskksn.", ".nskksn.", ".nnssnn.", ".nnnnnn."},
+	}},
+	{"headphones", [][8]string{
+		{"..pppp..", ".p....p.", "p......p", "p......p", "ww....ww", "ww....ww", "ww....ww", "........"},
+	}},
+	{"microphone", [][8]string{
+		{"...ww...", "..wwww..", "..wwww..", "g.wwww.g", "g..ww..g", ".gggggg.", "...gg...", "..gggg.."},
+	}},
+	{"game-controller", [][8]string{
+		{"........", ".ssssss.", "ssksssys", "skkksbsr", "ssksssGs", "ssssssss", "ss....ss", "........"},
+	}},
+	{"dollar", [][8]string{
+		{"...GG...", ".GGGGGG.", "GG.GG...", ".GGGGGG.", "...GG.GG", ".GGGGGG.", "...GG...", "........"},
+	}},
+	{"euro", [][8]string{
+		{"..yyyyy.", ".yy...yy", "yyyyy...", ".yy.....", "yyyyy...", ".yy...yy", "..yyyyy.", "........"},
+	}},
+	{"chart", [][8]string{
+		{"......GG", "......GG", "...yy.GG", "...yy.GG", "bb.yy.GG", "bb.yy.GG", "bb.yy.GG", "wwwwwwww"},
+	}},
+	{"price-up", [][8]string{
+		{"w...GGGG", "w.....GG", "w.G..G.G", "wG.GG..G", "w.......", "w.......", "w.......", "wwwwwwww"},
+	}},
+	{"price-down", [][8]string{
+		{"w.......", "wr......", "w.r.r...", "w..r.r.r", "w.....rr", "w....rrr", "w.......", "wwwwwwww"},
+	}},
+	{"followers", [][8]string{
+		{"..cc....", "..cc..G.", ".....GGG", ".bbbb.G.", "bbbbbb..", "bbbbbb..", "bbbbbb..", "........"},
+	}},
+	{"like", [][8]string{
+		{"....y...", "...yy...", "...yy...", "bbyyyyyy", "bbyyyooo", "bbyyyyyy", "bbyyyoo.", "bb.yyyy."},
+	}},
+	{"youtube", [][8]string{
+		{"........", ".rrrrrr.", "rrwwrrrr", "rrwwwwrr", "rrwwwwrr", "rrwwrrrr", ".rrrrrr.", "........"},
+	}},
+	{"instagram", [][8]string{
+		{".pppppp.", "p....w.p", "p..pp..r", "r.r..r.r", "r.r..r.r", "o..oo..r", "o......o", ".yyoooo."},
+	}},
+	{"twitch", [][8]string{
+		{".ppppppp", "pwwwwwwp", "pwwpwpwp", "pwwpwpwp", "pwwwwwwp", "ppppppp.", "..pp....", "..p....."},
+	}},
+	{"discord", [][8]string{
+		{"........", ".ii..ii.", "iiiiiiii", "iiwiiwii", "iiwiiwii", "iiiiiiii", "iii..iii", ".i....i."},
+	}},
+	{"github", [][8]string{
+		{"..wwww..", ".wwwwww.", "ww.ww.ww", "ww....ww", "ww....ww", "www..www", "w.w..ww.", "..w..w.."},
+	}},
+	{"docker", [][8]string{
+		{"........", "...c....", ".c.c.c.b", "bbbbbbbb", "bwbbbbb.", "bbbbbb..", ".bbbb...", "........"},
+	}},
+	{"bitcoin", [][8]string{
+		{"..oooo..", ".owwwoo.", "oowoowoo", "oowwwooo", "oowoowoo", "oowoowoo", ".owwwoo.", "..oooo.."},
+	}},
+	{"ethereum", [][8]string{
+		{"...wi...", "..wwii..", ".wwwiii.", "..wwii..", ".w....i.", "..wwii..", "...wi...", "........"},
+	}},
+	{"cardano", [][8]string{
+		{"b..bb..b", "........", ".b.cc.b.", "..c..c..", "..c..c..", ".b.cc.b.", "........", "b..bb..b"},
+	}},
 }
 
 func icons() []string {
@@ -321,6 +435,24 @@ func icons() []string {
 		names[i] = ic.name
 	}
 	return names
+}
+
+func builtIn(name string) Art {
+	for _, ic := range iconList {
+		if ic.name != name {
+			continue
+		}
+		art := make(Art, len(ic.frames))
+		for f, rows := range ic.frames {
+			for y, row := range rows {
+				for x := range row {
+					art[f][y*8+x] = iconPalette[row[x]]
+				}
+			}
+		}
+		return art
+	}
+	return nil
 }
 
 // iconFrame picks the animation frame for time t, changing only once per second.

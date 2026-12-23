@@ -308,6 +308,12 @@ func TestIcons(t *testing.T) {
 		"sunrise", "sunset", "umbrella", "tree", "gift", "cake", "clock", "alarm",
 		"plug", "solar", "wifi", "medicine", "book", "shopping", "up", "down",
 		"cross", "question",
+		"air-conditioner", "radiator", "heat-pump", "robot-mower", "power-meter", "inverter",
+		"server", "processor", "memory", "disk", "upload", "download", "no-internet", "laptop",
+		"radio", "speaker", "headphones", "microphone", "game-controller",
+		"dollar", "euro", "chart", "price-up", "price-down", "followers", "like",
+		"youtube", "instagram", "twitch", "discord", "github", "docker",
+		"bitcoin", "ethereum", "cardano",
 	}
 	if len(iconList) != len(wantAll) {
 		t.Errorf("%d icons, want %d", len(iconList), len(wantAll))
@@ -318,7 +324,8 @@ func TestIcons(t *testing.T) {
 		}
 	}
 	wantAnim := []string{"rain", "snow", "storm", "wind", "sun", "bell", "washer", "heart", "music-note", "charging", "warning",
-		"dishwasher", "dryer", "coffee", "shower", "doorbell", "cake", "alarm"}
+		"dishwasher", "dryer", "coffee", "shower", "doorbell", "cake", "alarm",
+		"air-conditioner", "radiator", "heat-pump", "robot-mower", "inverter", "server"}
 	for _, n := range wantAnim {
 		a := image.NewRGBA(image.Rect(0, 0, 8, 8))
 		b := image.NewRGBA(image.Rect(0, 0, 8, 8))
