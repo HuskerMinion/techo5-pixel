@@ -226,8 +226,7 @@ screen.
 
 You can draw an icon, or load an 8 by 8 picture of your own.
 
-1. Open [docs/icon-maker.html](docs/icon-maker.html) here on GitHub, press **Download raw file**, and open
-   the file in your browser.
+1. Open the [icon maker](https://huskerminion.github.io/techo5-pixel/icon-maker.html) in your browser.
 2. Draw the icon, or load a PNG or a GIF. An icon can have up to 8 pictures, shown one second each.
 3. Give it a name, and copy the action it writes.
 4. In Home Assistant, open **Developer Tools**, then **Actions**. Paste it in YAML mode and press **Perform action**.
