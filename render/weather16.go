@@ -9,6 +9,10 @@ type namedIcon16 struct {
 // is its 8x8 one doubled.
 var icon16Lists = [][]namedIcon16{
 	weather16List,
+	house16List,
+	day16List,
+	people16List,
+	tech16List,
 }
 
 var weather16List = []namedIcon16{
