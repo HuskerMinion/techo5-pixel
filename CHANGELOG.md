@@ -9,6 +9,7 @@
 - The music screen and the top row of the information screen always use the large icon.
 - Your own icons can be 16 by 16 too, with up to 3 pictures. The icon maker page has a switch for it. The icons
   you already sent keep working.
+- The weather icon was missing on partly cloudy nights. It shows a cloud now.
 - A new page shows every built-in icon in both sizes, moving, with a button that copies its name.
 
 ## 0.4.0
