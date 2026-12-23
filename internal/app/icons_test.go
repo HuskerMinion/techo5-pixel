@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"image"
@@ -105,8 +106,8 @@ func TestTheSizeOfAnIcon(t *testing.T) {
 	}
 }
 
-// The owner's 16x16 icon goes from the command to the picture; on the clock, which has no room for it, the
-// weather keeps the icon it had.
+// The owner's 16x16 icon goes from the command to the picture, large whatever size is set or asked for; on
+// the clock, which has no room for it, the weather keeps the icon it had.
 func TestALargeIconOfTheOwners(t *testing.T) {
 	t.Cleanup(func() { render.SetOwn(nil) })
 	a, f := newApp(t, 960, 480)
@@ -121,11 +122,19 @@ func TestALargeIconOfTheOwners(t *testing.T) {
 		s, _ := a.screens.Get("s")
 		return render.Frame(a.matrix, a.customScreen(s), 0)
 	}
-	if c := at("mine,large").RGBAAt(3, 8); c.R != 255 {
+	want := at("mine,large")
+	if c := want.RGBAAt(3, 8); c.R != 255 {
 		t.Errorf("not drawn: %v", c)
 	}
-	if c := at("mine").RGBAAt(3, 12); c.A != 0 {
-		t.Errorf("drawn small: %v", c)
+	for _, icon := range []string{"mine", "mine,small"} {
+		if !bytes.Equal(at(icon).Pix, want.Pix) {
+			t.Errorf("%q is not large on a screen", icon)
+		}
+		cmd(a, CmdMessage, map[string]any{"text": "x", "icon": icon}, t0)
+		if m, ok := a.queue.Current(t0); !ok || !a.messageScreen(m).Large {
+			t.Errorf("%q is not large in a message", icon)
+		}
+		a.queue.Clear()
 	}
 	warm := 70.0
 	a.weather = addonapi.Weather{Available: true, Current: &addonapi.WeatherCurrent{Condition: "sunny", Temperature: &warm}}

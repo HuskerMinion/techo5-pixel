@@ -260,6 +260,12 @@ func (a *App) has(name string) bool { return hasIconFn(name, true) }
 // hasSmall is whether there is one for a small place, where the owner's 16x16 ones don't go.
 func (a *App) hasSmall(name string) bool { return hasIconFn(name, false) }
 
+// large is whether the icon of a message or a screen is a large one. The owner's own 16x16 one always is:
+// it is not made smaller, and there is room for it.
+func (a *App) large(c core.IconChoice) bool {
+	return c.IsLarge(a.set.LargeIcons) || render.OwnLarge(c.Name)
+}
+
 // Event handles an event from the daemon that is not a screen event. It reports true on shutdown.
 func (a *App) Event(ctx context.Context, ev addonapi.Event, now time.Time) (stop bool) {
 	switch ev.Event {
@@ -641,7 +647,7 @@ func (a *App) messageScreen(m core.Message) render.Message {
 	return render.Message{
 		Text:        m.Text,
 		Icon:        m.Icon.Name,
-		Large:       m.Icon.IsLarge(a.set.LargeIcons),
+		Large:       a.large(m.Icon),
 		Color:       m.Color,
 		Color2:      m.Color2,
 		Effect:      render.Effect(m.Effect),
@@ -656,7 +662,7 @@ func (a *App) customScreen(c core.Custom) render.Custom {
 	return render.Custom{
 		Text:        c.Text,
 		Icon:        c.Icon.Name,
-		Large:       c.Icon.IsLarge(a.set.LargeIcons),
+		Large:       a.large(c.Icon),
 		Color:       c.Color,
 		Color2:      c.Color2,
 		Effect:      render.Effect(c.Effect),

@@ -277,7 +277,8 @@ data:
 | --- | --- |
 | How many | Up to 32 on each Show, both sizes together, in up to 16 colors each |
 | A small one of yours where a large one is asked for | It is doubled |
-| A large one of yours in a small place | It is not made smaller. You get the small built-in icon of that name, or no icon. For a message, write `my-icon,large`. |
+| A large one of yours in a message or a screen | It always shows large, whatever **Icon size** says |
+| A large one of yours on the clock or a small tile | There is no room for it. You get the small built-in icon of that name, or no icon. |
 | Change one | Send it again with the same name |
 | Delete one | Send `icon` with its `name` and no `picture` |
 | Replace a built-in icon | Use its name. Delete yours to get the built-in one back. |

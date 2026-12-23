@@ -33,3 +33,11 @@ func ownIcon(name string, large bool) (Art, bool) {
 	a := own[name]
 	return a, len(a.Frames) > 0 && (large || a.Side == 8)
 }
+
+// OwnLarge is whether the icon of name given to SetOwn is one of 16x16.
+func OwnLarge(name string) bool {
+	ownMu.RLock()
+	defer ownMu.RUnlock()
+	a := own[name]
+	return len(a.Frames) > 0 && a.Side == 16
+}

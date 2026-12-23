@@ -173,7 +173,7 @@ function output() {
   $("out").textContent = `action: esphome.${dev}_addon_command\ndata:\n  addon: techo5-pixel\n  command: icon\n` +
     `  args: '${JSON.stringify({name, picture: picture()})}'\n`;
   $("use").textContent = N === 16
-    ? `Use it as "${name},large" in a message, a pin or a screen, or set Icon size to large on the setup page. It isn't made smaller for small places.`
+    ? `Use it as "${name}" in a message, a pin or a screen. It always shows large there.`
     : `Use it as "${name}". Where a large icon is asked for, this one is doubled.`;
   $("copied").textContent = "";
 }
