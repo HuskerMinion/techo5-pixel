@@ -136,6 +136,22 @@ func (q *Queue) DismissName(name string) bool {
 	return false
 }
 
+// DropTimed drops every message but the held ones.
+func (q *Queue) DropTimed() {
+	first := len(q.items) > 0 && q.items[0].Hold
+	kept := q.items[:0]
+	for _, m := range q.items {
+		if m.Hold {
+			kept = append(kept, m)
+		}
+	}
+	clear(q.items[len(kept):])
+	q.items = kept
+	if !first {
+		q.active, q.shown = false, 0
+	}
+}
+
 // Clear drops every message.
 func (q *Queue) Clear() { q.items, q.active, q.shown = nil, false, 0 }
 

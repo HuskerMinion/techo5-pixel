@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"log"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,7 +34,6 @@ const (
 	CmdScreenClear  = "screen_clear"
 	CmdIndicator    = "indicator"
 
-	imageName   = "matrix"
 	maxInfoRows = 6
 	musicStale  = 15 * time.Minute // pushed music with no update for this long is no longer playing
 	opTimeout   = 5 * time.Second
@@ -47,16 +47,11 @@ const (
 
 // The drawing, as variables so tests use a fake.
 var (
-	frameFn      = render.Frame
-	panelFn      = render.Panel
-	iconsFn      = render.Icons
-	scrollsFn    = render.Scrolls
-	scrollPassFn = render.ScrollPass
-	nowFn        = time.Now
-	jpegQuals    = []int{80, 65, 50, 35}
-	// moveQuals are for a picture the next frame replaces at once: a smaller one is quicker to make,
-	// send and decode, and its loss does not show on moving LEDs.
-	moveQuals = []int{55, 35}
+	frameFn   = render.Frame
+	panelFn   = render.Panel
+	iconsFn   = render.Icons
+	nowFn     = time.Now
+	jpegQuals = []int{80, 65, 50, 35}
 )
 
 // API is what the add-on uses of the daemon.
@@ -65,6 +60,8 @@ type API interface {
 	OpenScreen(ctx context.Context) error
 	CloseScreen(ctx context.Context) error
 	PutImage(ctx context.Context, name string, b []byte) (addonapi.ImageBudget, error)
+	DropImage(ctx context.Context, name string) (addonapi.ImageBudget, error)
+	FaceStatus(ctx context.Context) (addonapi.FaceStatus, error)
 	SetEntity(ctx context.Context, id string, state any) error
 	ReplyCommand(ctx context.Context, call uint64, ok bool, text string) error
 	WeatherGet(ctx context.Context) (addonapi.Weather, error)
@@ -105,17 +102,30 @@ type App struct {
 	curValid   bool
 	nextShown  bool // the Next arrow is lit: more than one screen, and no message up
 	queue      core.Queue
-	visible    bool // the page is in view
+	page       bool // the page is in view
+	face       bool // the display is the home face, and in view
+	visible    bool // either
+	canFace    bool // this device has home faces, and the owner let the display be one
+	hiddenAt   time.Time
 	forMessage bool // the page was opened for a message and closes when they are done
 	showingMsg bool
 	animStart  time.Time
 	dst        *image.RGBA
-	last       []uint8
-	lastSize   render.Size
 	buf        bytes.Buffer
-	retryWait  time.Duration // how long the last failed picture waits, 0 while they go through
-	retryAt    time.Time     // no picture is drawn before this
-	drawLogAt  time.Time     // when a failed picture was last logged
+	pics       album
+	bg         string    // the scene the device has: its background
+	sent       []placed  // and what lies over it
+	scroll     *scroller // the text that moves, nil with none
+	lastMatrix uint64    // the last background's LEDs
+	bgPitch    int       // the pitch the last background was sent at
+	primed     int       // the pitch the covers and the arrow have been drawn at (prime)
+
+	driftMinute int64     // the home face stands where this minute has it
+	driftAt     time.Time // since then
+
+	retryWait time.Duration // how long the last failed picture waits, 0 while they go through
+	retryAt   time.Time     // no picture is drawn before this
+	drawLogAt time.Time     // when a failed picture was last logged
 }
 
 // New makes the app from what the daemon said in hello.
@@ -133,6 +143,9 @@ func New(api API, w addonapi.Welcome) (*App, error) {
 		set:    core.ParseSettings(w.Settings),
 		matrix: render.Size{W: mw, H: mh},
 		screen: image.Rect(0, 0, w.Device.Width, w.Device.Height),
+		pics:   newAlbum(api),
+		// TECHO5 before home faces never grants this.
+		canFace: slices.Contains(w.Capabilities, addonapi.CapScreenFace),
 	}
 	a.applyLocale(w.Device.TimeZone, w.Device.Clock24, w.Device)
 	return a, nil
@@ -149,22 +162,19 @@ func (a *App) applyLocale(tz string, clock24 bool, d addonapi.Device) {
 	}
 }
 
-// Init sets the page (a canvas with the picture as its background) and reads what the device knows.
-func (a *App) Init(ctx context.Context) error {
-	if _, err := a.api.PutImage(ctx, navImage, clearPNG()); err != nil {
-		return err
-	}
-	b := nextBox(a.matrix.W, a.matrix.H, a.screen.Dx(), a.screen.Dy())
-	next := addonapi.CanvasSlot(navNext, b[0], b[1], b[2], b[3], addonapi.ImageNamed(navImage))
-	next.Press = true
-	if err := a.api.SetScene(ctx, addonapi.OnPage, addonapi.Canvas(imageName, "", next)); err != nil {
-		return err
-	}
+// Init reads what the device knows and sets the page, with the clock on it: TECHO5 shows an add-on's home
+// face only once it has set one.
+func (a *App) Init(ctx context.Context, now time.Time) error {
 	a.setDisplayEntity(ctx, false)
 	a.takeWeather(a.api.WeatherGet(ctx))
 	if r, err := a.api.RadioStatus(ctx); err == nil {
 		a.radio = r
 	}
+	now = now.In(a.loc)
+	if _, err := a.present(ctx, a.clock(now), 0, now, restFor(false, 0), now); err != nil {
+		return err
+	}
+	a.askFace(ctx, now)
 	return nil
 }
 
@@ -256,6 +266,11 @@ func (a *App) Event(ctx context.Context, ev addonapi.Event, now time.Time) (stop
 		if ev.Decode(&r) == nil {
 			a.radio = r
 		}
+	case addonapi.EventFaceState:
+		var f addonapi.FaceStatus
+		if a.canFace && ev.Decode(&f) == nil {
+			a.faceStatus(ctx, f, now)
+		}
 	}
 	return false
 }
@@ -267,20 +282,8 @@ func (a *App) Screen(ctx context.Context, ev addonapi.ScreenEvent, now time.Time
 		if ev.State.On != addonapi.OnPage {
 			return
 		}
-		if ev.State.Shown == a.visible {
-			return
-		}
-		a.visible = ev.State.Shown
-		a.setDisplayEntity(ctx, a.visible)
-		if a.visible {
-			a.animStart, a.last = now, nil
-			a.retryWait, a.retryAt = 0, time.Time{}
-			a.curValid = false
-			a.rot.Restart(now)
-		} else {
-			// The owner left the page or a ring covered it: nothing is drawn, and messages wait no more.
-			a.forMessage, a.showingMsg = false, false
-			a.queue.Clear()
+		if ev.State.Shown != a.page {
+			a.setView(ctx, ev.State.Shown, a.face, now)
 		}
 	case addonapi.EventBack:
 		if err := a.api.CloseScreen(ctx); err != nil {
@@ -309,7 +312,7 @@ func (a *App) move(now time.Time, dir int) {
 	}
 	cur := a.rot.Step(now, a.avail, dir)
 	a.curScreen, a.curValid = cur, true
-	a.animStart, a.last = now, nil
+	a.animStart = now
 }
 
 func (a *App) entity(ctx context.Context, c addonapi.EntityCommand, now time.Time) {
@@ -320,7 +323,7 @@ func (a *App) entity(ctx context.Context, c addonapi.EntityCommand, now time.Tim
 			a.forMessage = false
 			if err := a.api.OpenScreen(ctx); err != nil {
 				log.Printf("screen.open: %v", err)
-				a.setDisplayEntity(ctx, a.visible)
+				a.setDisplayEntity(ctx, a.page)
 			}
 		} else {
 			a.forMessage = false
@@ -502,7 +505,12 @@ func (a *App) setIndicator(args map[string]any) error {
 
 // push queues a message and brings the page up if it is not.
 func (a *App) push(ctx context.Context, m core.Message, now time.Time) error {
-	m = m.Normalize(a.set.MessageDur)
+	def := a.set.MessageDur
+	if !m.Hold {
+		// Without a time of its own a message stays until its text has gone round once.
+		def = max(def, core.PassTime(render.Period(a.matrix, messageScreen(m))))
+	}
+	m = m.Normalize(def)
 	if err := a.queue.Push(m); err != nil {
 		return err
 	}
@@ -589,7 +597,72 @@ func (a *App) clock(now time.Time) render.Clock {
 	return c
 }
 
-// Step draws what is due at now, if the page is in view and the picture changed, and says how long to
+// messageScreen is m as the renderer takes it.
+func messageScreen(m core.Message) render.Message {
+	return render.Message{
+		Text:        m.Text,
+		Icon:        m.Icon,
+		Color:       m.Color,
+		Color2:      m.Color2,
+		Effect:      render.Effect(m.Effect),
+		Progress:    m.Progress,
+		HasProgress: m.HasProgress,
+		Flash:       m.Flash,
+		Hold:        m.Hold,
+	}
+}
+
+func customScreen(c core.Custom) render.Custom {
+	return render.Custom{
+		Text:        c.Text,
+		Icon:        c.Icon,
+		Color:       c.Color,
+		Color2:      c.Color2,
+		Effect:      render.Effect(c.Effect),
+		Progress:    c.Progress,
+		HasProgress: c.HasProgress,
+	}
+}
+
+// restFor is how long moving text rests at its start: a moment before the first time round, then by what
+// it is. A message goes round and round while it is up. One held for long, t into its showing, mostly
+// rests, and so does what may be up for as long as music plays.
+func restFor(message bool, t time.Duration) restFn {
+	return func(passes int, pass time.Duration) time.Duration {
+		switch {
+		case message && t >= render.HoldBusy:
+			return max(core.RestHeld, 3*pass)
+		case message || passes == 0:
+			return core.RestStart
+		}
+		return core.RestMusic
+	}
+}
+
+// slots is the screens in the rotation now. One whose text moves stays until it has gone round once,
+// unless it was sent with a time of its own.
+func (a *App) slots(rows int, mus render.Music, playing bool, now time.Time) []core.Slot {
+	customs := a.screens.Active(now)
+	out := core.Available(a.set, rows, playing, customs)
+	for i := range out {
+		period := 0
+		switch s := &out[i]; s.Screen.Kind {
+		case core.KindMusic:
+			period = render.Period(a.matrix, mus)
+		case core.KindCustom:
+			if c, ok := a.screens.Get(s.Screen.Name); ok && c.Duration <= 0 {
+				period = render.Period(a.matrix, customScreen(c))
+			}
+		}
+		if period > 0 {
+			out[i].Duration = max(out[i].Duration, core.PassTime(period))
+			out[i].Busy = a.curValid && out[i].Screen == a.curScreen && a.scroll != nil && a.scroll.passes == 0 && a.retryWait == 0
+		}
+	}
+	return out
+}
+
+// Step draws what is due at now, if the display is in view and the picture changed, and says how long to
 // wait before the next step. A zero wait means nothing needs drawing until the next event.
 func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	if !a.visible {
@@ -598,42 +671,21 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	now = now.In(a.loc)
 	var (
 		scr      render.Screen
-		flash    bool
-		scroll   bool
-		t        time.Duration
+		start    time.Time
+		rest     restFn
 		deadline time.Time
 	)
 	if m, ok := a.queue.Current(now); ok {
 		a.showingMsg = true
 		a.nextShown = false
-		scr = render.Message{
-			Text:        m.Text,
-			Icon:        m.Icon,
-			Color:       m.Color,
-			Color2:      m.Color2,
-			Effect:      render.Effect(m.Effect),
-			Progress:    m.Progress,
-			HasProgress: m.HasProgress,
-			Flash:       m.Flash,
-			Hold:        m.Hold,
-		}
-		t = now.Sub(a.queue.Started())
+		scr, start = messageScreen(m), a.queue.Started()
+		t := now.Sub(start)
 		deadline, _ = a.queue.Deadline()
-		flash = m.Flash
-		if m.Hold && m.Flash {
-			if flash = t < render.HoldBusy; flash {
-				deadline = now.Add(render.HoldBusy - t)
-			}
-		}
-		scroll = scrollsFn(a.matrix, scr)
-		if m.Hold && scroll {
-			var until time.Duration
-			_, scroll, until = render.HoldScroll(t, scrollPassFn(a.matrix, scr))
-			if until > 0 {
-				at := now.Add(until)
-				if deadline.IsZero() || at.Before(deadline) {
-					deadline = at
-				}
+		rest = restFor(true, 0)
+		if m.Hold {
+			rest = restFor(true, t)
+			if t < render.HoldBusy {
+				deadline = start.Add(render.HoldBusy)
 			}
 		}
 	} else {
@@ -644,16 +696,17 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 			a.rot.Restart(now)
 			if a.forMessage {
 				a.forMessage = false
-				if err := a.api.CloseScreen(ctx); err != nil {
-					log.Printf("screen.close: %v", err)
+				if a.page {
+					if err := a.api.CloseScreen(ctx); err != nil {
+						log.Printf("screen.close: %v", err)
+					}
+					return 0
 				}
-				return 0
 			}
 		}
 		rows := a.infoRows()
 		mus, playing := a.music(now)
-		customs := a.screens.Active(now)
-		avail := core.Available(a.set, len(rows), playing, customs)
+		avail := a.slots(len(rows), mus, playing, now)
 		a.avail = avail
 		cur := a.rot.Update(now, avail)
 		if !a.curValid {
@@ -662,13 +715,14 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 			a.curScreen, a.animStart = cur, now
 		}
 		a.nextShown = len(avail) > 1
-		t = now.Sub(a.animStart)
-		if len(avail) > 1 {
-			deadline = a.rot.Deadline()
+		start, rest = a.animStart, restFor(false, 0)
+		if d := a.rot.Deadline(); len(avail) > 1 && d.After(now) {
+			deadline = d
 		}
 		if exp, ok := a.screens.NextExpiry(); ok && (deadline.IsZero() || exp.Before(deadline)) {
 			deadline = exp
 		}
+		scr = a.clock(now)
 		switch cur.Kind {
 		case core.KindInfo:
 			scr = render.Info{Rows: rows}
@@ -676,30 +730,19 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 			scr = mus
 		case core.KindCustom:
 			if cs, ok := a.screens.Get(cur.Name); ok {
-				scr = render.Custom{
-					Text:        cs.Text,
-					Icon:        cs.Icon,
-					Color:       cs.Color,
-					Color2:      cs.Color2,
-					Effect:      render.Effect(cs.Effect),
-					Progress:    cs.Progress,
-					HasProgress: cs.HasProgress,
-				}
-			} else {
-				scr = a.clock(now)
+				scr = customScreen(cs)
 			}
-		default:
-			scr = a.clock(now)
 		}
-		scroll = scrollsFn(a.matrix, scr)
 	}
+	wait := core.StillEvery
 	if !now.Before(a.retryAt) {
-		a.draw(ctx, scr, t, scroll || flash, now)
-	}
-	wait := core.Interval(scroll, flash)
-	if wait >= time.Second {
-		// A still screen draws on the second, so the colon blinks with the clock.
-		wait = now.Truncate(time.Second).Add(time.Second).Sub(now)
+		w, err := a.present(ctx, scr, now.Sub(start), start, rest, now)
+		wait = w
+		if err != nil {
+			a.drawFailed(now, err)
+		} else {
+			a.retryWait = 0
+		}
 	}
 	if left := a.retryAt.Sub(now); left > 0 {
 		wait = left // nothing is drawn until then
@@ -710,54 +753,18 @@ func (a *App) Step(ctx context.Context, now time.Time) time.Duration {
 	return max(wait, 10*time.Millisecond)
 }
 
-func (a *App) draw(ctx context.Context, scr render.Screen, t time.Duration, moving bool, now time.Time) {
-	m := frameFn(a.matrix, scr, t)
-	if m == nil {
-		return
-	}
-	if a.nextShown {
-		drawNext(m)
-	}
-	drawIndicators(m, a.indicators, now)
-	if a.lastSize == a.matrix && bytes.Equal(a.last, m.Pix) {
-		return // unchanged: nothing is drawn or sent
-	}
-	if a.dst == nil || a.dst.Bounds() != a.screen {
-		a.dst = image.NewRGBA(a.screen)
-	}
-	panelFn(a.dst, m)
-	quals := jpegQuals
-	if moving {
-		quals = moveQuals
-	}
-	data, err := a.encode(a.dst, quals)
-	if err != nil {
-		a.drawFailed(now, "encode", err)
-		return
-	}
-	pctx, cancel := context.WithTimeout(ctx, opTimeout)
-	defer cancel()
-	if _, err := a.api.PutImage(pctx, imageName, data); err != nil {
-		a.drawFailed(now, "image.put", err)
-		return
-	}
-	a.last = append(a.last[:0], m.Pix...)
-	a.lastSize = a.matrix
-	a.retryWait = 0
-}
-
 // drawFailed puts the next try off, and logs the failure unless one was logged lately.
-func (a *App) drawFailed(now time.Time, op string, err error) {
+func (a *App) drawFailed(now time.Time, err error) {
 	a.retryWait = min(max(2*a.retryWait, retryMin), retryMax)
 	a.retryAt = now.Add(a.retryWait)
 	if a.drawLogAt.IsZero() || now.Sub(a.drawLogAt) >= drawLogEvery {
 		a.drawLogAt = now
-		log.Printf("%s: %v (trying again, less often while it fails)", op, err)
+		log.Printf("%v (trying again, less often while it fails)", err)
 	}
 }
 
-// encode is the screen-sized picture as a JPEG that fits one image.put: the best quality of quals that does.
-func (a *App) encode(img *image.RGBA, quals []int) ([]byte, error) {
+// encode is a picture as a JPEG that fits one image.put: the best quality of quals that does.
+func (a *App) encode(img image.Image, quals []int) ([]byte, error) {
 	var data []byte
 	for _, q := range quals {
 		a.buf.Reset()

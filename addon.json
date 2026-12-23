@@ -7,7 +7,7 @@
   "memory_mb": 24,
   "api": 1,
   "looks": true,
-  "capabilities": ["entities", "commands", "settings", "screen", "screen.full", "weather.read", "radio.control"],
+  "capabilities": ["entities", "commands", "settings", "screen", "screen.full", "screen.face", "weather.read", "radio.control"],
   "commands": [
     {"name": "message", "args": {
       "text": {"type": "string", "max": 200, "required": true},
@@ -62,7 +62,8 @@
       {"key": "clock_format", "label": "Clock", "type": "select", "options": ["auto", "12", "24"]},
       {"key": "show_weather", "label": "Weather on the clock", "type": "bool"},
       {"key": "show_info", "label": "Information screen", "type": "bool"},
-      {"key": "show_music", "label": "Music screen", "type": "bool"}
+      {"key": "music", "label": "Music screen", "type": "select", "options": ["off", "in the rotation", "priority while playing"]},
+      {"key": "pixel_shape", "label": "Pixel shape", "type": "select", "options": ["round", "square"]}
     ]
   },
   "entities": [

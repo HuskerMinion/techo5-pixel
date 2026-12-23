@@ -43,7 +43,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	screenCh := client.WatchScreen()
-	err = a.Init(dialCtx)
+	err = a.Init(dialCtx, time.Now())
 	cancel()
 	if err != nil {
 		return err

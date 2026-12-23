@@ -49,7 +49,7 @@ func TestFrameSizes(t *testing.T) {
 func TestScrollMoves(t *testing.T) {
 	for _, name := range []string{"music", "msg", "custom"} {
 		s := testScreens()[name]
-		a, b := Frame(Show5, s, 0), Frame(Show5, s, 700*time.Millisecond)
+		a, b := Frame(Show5, s, 0), Scrolled(Show5, s, 0, 7)
 		if string(a.Pix) == string(b.Pix) {
 			t.Errorf("%s does not scroll", name)
 		}
@@ -101,9 +101,8 @@ func TestTextWidthMatchesDrawn(t *testing.T) {
 	}
 }
 
-// Scrolls says what the drawing does within one second: animated icons and blink change only on the
-// second, so only scrolling text moves inside a second.
-func TestScrollsAgreesWithTheDrawing(t *testing.T) {
+// Period says what the drawing does: text has a way to go exactly when it does not fit.
+func TestPeriodAgreesWithTheDrawing(t *testing.T) {
 	for _, size := range []Size{Show5, Show8} {
 		for n := 1; n <= 24; n++ {
 			text := strings.Repeat("A", n)
@@ -121,12 +120,12 @@ func TestScrollsAgreesWithTheDrawing(t *testing.T) {
 				"long source":     Music{Source: text + " " + text, Title: "A"},
 				"info":            Info{Rows: []InfoRow{{Text: text}, {Icon: "sun", Text: text}}},
 			} {
-				first, moves := Frame(size, s, 0), false
-				for ms := 200; ms < 1000; ms += 200 {
-					moves = moves || !bytes.Equal(first.Pix, Frame(size, s, time.Duration(ms)*time.Millisecond).Pix)
+				first, period := Frame(size, s, 0), Period(size, s)
+				if moves := !bytes.Equal(first.Pix, Scrolled(size, s, 0, 5).Pix); moves != (period > 0) {
+					t.Errorf("%v %s of %d: period %d, the drawing moves %v", size, name, n, period, moves)
 				}
-				if got := Scrolls(size, s); got != moves {
-					t.Errorf("%v %s of %d: Scrolls %v, the drawing moves %v", size, name, n, got, moves)
+				if period > 0 && !bytes.Equal(first.Pix, Scrolled(size, s, 0, period).Pix) {
+					t.Errorf("%v %s of %d: not back at its start after %d", size, name, n, period)
 				}
 			}
 		}
@@ -136,7 +135,7 @@ func TestScrollsAgreesWithTheDrawing(t *testing.T) {
 func TestCustomScreen(t *testing.T) {
 	c := color.RGBA{40, 220, 60, 255}
 	short := Custom{Text: "OK", Icon: "check", Color: c, Progress: 0.5, HasProgress: true}
-	if Scrolls(Show5, short) {
+	if Period(Show5, short) != 0 {
 		t.Error("short custom screen should not scroll")
 	}
 	f := Frame(Show5, short, 0)
@@ -198,8 +197,8 @@ func TestEffects(t *testing.T) {
 	}
 	// Blink is on during even seconds and off during odd seconds.
 	bl := Message{Text: "HI", Color: c1, Effect: EffectBlink}
-	if Scrolls(Show5, bl) {
-		t.Error("blinking short text should not report Scrolls")
+	if Period(Show5, bl) != 0 {
+		t.Error("blinking short text should not move")
 	}
 	if lit(Frame(Show5, bl, 0)) == 0 || lit(Frame(Show5, bl, 800*time.Millisecond)) == 0 {
 		t.Error("blink should be visible during second 0")
@@ -227,30 +226,6 @@ func TestMessageProgressAndFlashBorder(t *testing.T) {
 	// Gap between progress bar and flash border stays dark.
 	if f.RGBAAt(1, 29) != (color.RGBA{}) || f.RGBAAt(62, 29) != (color.RGBA{}) || f.RGBAAt(10, 30) != (color.RGBA{}) {
 		t.Error("progress bar collides with flash border")
-	}
-}
-
-func TestHoldScrollRestInRender(t *testing.T) {
-	m := Message{Text: "A LONG HELD MESSAGE THAT SCROLLS ACROSS", Color: white, Hold: true}
-	pass := ScrollPass(Show5, m)
-	if pass <= 0 || pass >= time.Minute {
-		t.Fatalf("unexpected pass duration: %v", pass)
-	}
-	start := Frame(Show5, m, 0)
-	// Moves during first 60s.
-	if bytes.Equal(start.Pix, Frame(Show5, m, 500*time.Millisecond).Pix) {
-		t.Error("held message did not scroll in first minute")
-	}
-	// Rests at start from 60s to 120s.
-	if !bytes.Equal(start.Pix, Frame(Show5, m, 60*time.Second).Pix) || !bytes.Equal(start.Pix, Frame(Show5, m, 119*time.Second).Pix) {
-		t.Error("held message did not rest during second minute")
-	}
-	// Scrolls one pass at 120s, then rests again.
-	if bytes.Equal(start.Pix, Frame(Show5, m, 120*time.Second+500*time.Millisecond).Pix) {
-		t.Error("held message did not scroll at start of third minute")
-	}
-	if !bytes.Equal(start.Pix, Frame(Show5, m, 120*time.Second+pass).Pix) {
-		t.Error("held message did not rest after one pass")
 	}
 }
 
@@ -421,7 +396,7 @@ func TestPanel(t *testing.T) {
 		want := color.RGBA{10, 200, 90, 255}
 		m.SetRGBA(3, 2, want)
 		dst := image.NewRGBA(image.Rect(0, 0, c.w, c.h))
-		Panel(dst, m)
+		Panel(dst, m, Fill(c.sz, c.w, c.h), Round)
 		if dst.Rect.Dx() != c.w {
 			t.Fatal("size")
 		}
@@ -443,35 +418,76 @@ func BenchmarkPanel1280x800(b *testing.B) {
 	dst := image.NewRGBA(image.Rect(0, 0, 1280, 800))
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		Panel(dst, m)
+		Panel(dst, m, Fill(Show8, 1280, 800), Round)
 	}
 }
 
-func TestHoldScroll(t *testing.T) {
-	pass := 10 * time.Second
-	cases := []struct {
-		elapsed time.Duration
-		pass    time.Duration
-		scrollT time.Duration
-		moving  bool
-		until   time.Duration
-	}{
-		{5 * time.Second, 0, 0, false, 0},
-		{0, pass, 0, true, 60 * time.Second},
-		{45 * time.Second, pass, 45 * time.Second, true, 15 * time.Second},
-		{60 * time.Second, pass, 0, false, 60 * time.Second},
-		{90 * time.Second, pass, 0, false, 30 * time.Second},
-		{120 * time.Second, pass, 0, true, 10 * time.Second},
-		{125 * time.Second, pass, 5 * time.Second, true, 5 * time.Second},
-		{130 * time.Second, pass, 0, false, 60 * time.Second},
-		{192 * time.Second, pass, 2 * time.Second, true, 8 * time.Second},
-		{125 * time.Second, 90 * time.Second, 0, false, 205 * time.Second},
-		{335 * time.Second, 90 * time.Second, 5 * time.Second, true, 85 * time.Second},
+// Round and square LEDs are each drawn their own way, whichever was drawn first at that pitch: square ones
+// reach into the corners round ones leave dark.
+func TestShapes(t *testing.T) {
+	c := color.RGBA{255, 255, 255, 255}
+	for _, p := range []int{12, 14, 15, 19, 20} {
+		m := image.NewRGBA(image.Rect(0, 0, 3, 3))
+		m.SetRGBA(1, 1, c)
+		r, s := Cells(m, m.Rect, p, Round), Cells(m, m.Rect, p, Square)
+		if bytes.Equal(r.Pix, s.Pix) {
+			t.Fatalf("pitch %d: the same", p)
+		}
+		at := func(i *image.RGBA, x, y int) uint8 { return i.RGBAAt(i.Rect.Min.X+x, i.Rect.Min.Y+y).R }
+		corner := p + p/10 + 1 // in the lit LED's cell, just inside the square's corner
+		if at(r, corner, corner) > 200 || at(s, corner, corner) < 250 {
+			t.Errorf("pitch %d: corner %d round, %d square", p, at(r, corner, corner), at(s, corner, corner))
+		}
+		for _, i := range []*image.RGBA{r, s} {
+			if at(i, p+p/2, p+p/2) != 255 || at(i, p/2, p/2) > 0x20 || at(i, p/2, p/2) == 0 {
+				t.Errorf("pitch %d: center %d, unlit %d", p, at(i, p+p/2, p+p/2), at(i, p/2, p/2))
+			}
+			if at(i, 0, 0) != 0 {
+				t.Errorf("pitch %d: no dark between LEDs", p)
+			}
+		}
 	}
-	for _, c := range cases {
-		st, mv, un := HoldScroll(c.elapsed, c.pass)
-		if st != c.scrollT || mv != c.moving || un != c.until {
-			t.Errorf("HoldScroll(%v, %v) = (%v, %v, %v), want (%v, %v, %v)", c.elapsed, c.pass, st, mv, un, c.scrollT, c.moving, c.until)
+}
+
+// The tiles side by side, under the covers, are the picture the panel would show with the text there.
+func TestTilesMakeThePanel(t *testing.T) {
+	for name, s := range map[string]Screen{
+		"music":   Music{Source: "KXYZ 90.3 FM", Title: "A long song title that scrolls", Progress: 0.4, Playing: true},
+		"message": Message{Text: "DINNER IS READY IN THE KITCHEN", Icon: "bell", Color: color.RGBA{255, 0, 0, 255}},
+		"rainbow": Custom{Text: "DINNER IS READY IN THE KITCHEN", Effect: EffectRainbow, Progress: 0.5, HasProgress: true},
+	} {
+		for _, size := range []Size{Show5, Show8} {
+			mq, ok := MarqueeOf(size, s)
+			if !ok || mq.Period%TileW != 0 || mq.Tiles()*TileW != mq.Period {
+				t.Fatalf("%s: %v period %d", name, ok, mq.Period)
+			}
+			l, r := mq.Covers()
+			if on := image.Rect(0, 0, size.W, size.H); !l.In(on) || !r.In(on) || l.Dx() != TileW || r.Dx() != TileW {
+				t.Fatalf("%s: covers %v %v", name, l, r)
+			}
+			for pos := 0; pos <= mq.Period; pos += 3 {
+				want := Scrolled(size, s, 0, pos)
+				for y := mq.Window.Min.Y; y < mq.Window.Max.Y; y++ {
+					for x := mq.Window.Min.X; x < mq.Window.Max.X; x++ {
+						along := (x - mq.Window.Min.X + pos) % mq.Period
+						if got := mq.Strip.RGBAAt(along, y-mq.Window.Min.Y); got != want.RGBAAt(x, y) {
+							t.Fatalf("%s %v at %d: %d,%d is %v, want %v", name, size, pos, x, y, got, want.RGBAAt(x, y))
+						}
+					}
+				}
+			}
+			// Cut into tiles and put together, the strip is what it is drawn whole, glow and all.
+			whole := Cells(mq.Strip, image.Rect(0, 0, mq.Period, mq.Window.Dy()), 15, Round)
+			for k := 0; k < mq.Tiles(); k++ {
+				tile := Cells(mq.Strip, mq.Tile(k), 15, Round)
+				for y := 0; y < tile.Rect.Dy(); y++ {
+					for x := 0; x < tile.Rect.Dx(); x++ {
+						if tile.RGBAAt(tile.Rect.Min.X+x, tile.Rect.Min.Y+y) != whole.RGBAAt(whole.Rect.Min.X+k*TileW*15+x, whole.Rect.Min.Y+y) {
+							t.Fatalf("%s: tile %d differs at %d,%d", name, k, x, y)
+						}
+					}
+				}
+			}
 		}
 	}
 }

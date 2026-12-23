@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"hash/fnv"
 	"image"
 	"image/color"
 	"log"
@@ -30,17 +31,90 @@ type fakeAPI struct {
 	replyTexts []string
 	weather    addonapi.Weather
 	radio      addonapi.RadioState
+
+	// What the device holds, checked as it checks it.
+	t      *testing.T
+	screen image.Point
+	images map[string][]byte
+	sums   map[string]uint64
+	scene  addonapi.Block
+	scenes int
+	bytes  int // of pictures sent
+	face   addonapi.FaceStatus
+	asked  int // face.status
 }
 
-func (f *fakeAPI) SetScene(context.Context, string, addonapi.Block) error { return nil }
-func (f *fakeAPI) OpenScreen(context.Context) error                       { f.opens++; return f.openErr }
-func (f *fakeAPI) CloseScreen(context.Context) error                      { f.closes++; return nil }
-func (f *fakeAPI) PutImage(_ context.Context, _ string, b []byte) (addonapi.ImageBudget, error) {
+func (f *fakeAPI) SetScene(_ context.Context, on string, root addonapi.Block) error {
+	f.scenes++
+	if f.t == nil {
+		return nil
+	}
+	if err := addonapi.ValidCanvas(root, addonapi.LookOptions{Width: f.screen.X, Height: f.screen.Y, Face: true, Full: true}, nil); err != nil {
+		f.t.Fatalf("a scene TECHO5 refuses: %v", err)
+	}
+	for _, n := range sceneImages(root) {
+		if f.images[n] == nil {
+			f.t.Fatalf("the scene shows %q, which was not put", n)
+		}
+	}
+	f.scene = root
+	return nil
+}
+
+// sceneImages is the names of a canvas's pictures, in the order they are drawn.
+func sceneImages(root addonapi.Block) []string {
+	out := []string{root.Image}
+	for _, s := range root.Slots {
+		out = append(out, s.Block.Name)
+	}
+	return out
+}
+
+func (f *fakeAPI) OpenScreen(context.Context) error  { f.opens++; return f.openErr }
+func (f *fakeAPI) CloseScreen(context.Context) error { f.closes++; return nil }
+func (f *fakeAPI) FaceStatus(context.Context) (addonapi.FaceStatus, error) {
+	f.asked++
+	return f.face, nil
+}
+func (f *fakeAPI) PutImage(_ context.Context, name string, b []byte) (addonapi.ImageBudget, error) {
 	f.puts++
 	if f.putErr != nil {
 		return addonapi.ImageBudget{}, f.putErr
 	}
-	return addonapi.ImageBudget{}, addonapi.ImageBytes(b)
+	if err := addonapi.ImageBytes(b); err != nil {
+		return addonapi.ImageBudget{}, err
+	}
+	if f.images == nil {
+		f.images, f.sums = map[string][]byte{}, map[string]uint64{}
+	}
+	h := fnv.New64a()
+	_, _ = h.Write(b)
+	f.sums[name] = h.Sum64()
+	f.images[name] = bytes.Clone(b)
+	f.bytes += len(b)
+	used := 0
+	for _, d := range f.images {
+		w, h, _ := addonapi.ImageDimensions(d)
+		used += addonapi.ImageCost(w, h, len(d))
+	}
+	if f.t != nil && (used > addonapi.MaxImageBudget || len(f.images) > addonapi.MaxImageNames || !addonapi.ValidName(name)) {
+		f.t.Fatalf("image.put %s refused: %d pictures, %d bytes", name, len(f.images), used)
+	}
+	return addonapi.ImageBudget{Used: used, Budget: addonapi.MaxImageBudget}, nil
+}
+func (f *fakeAPI) DropImage(_ context.Context, name string) (addonapi.ImageBudget, error) {
+	if f.images[name] == nil {
+		return addonapi.ImageBudget{}, errors.New("no such image")
+	}
+	if f.t != nil {
+		for _, n := range sceneImages(f.scene) {
+			if n == name {
+				f.t.Fatalf("dropped %q while it is shown", name)
+			}
+		}
+	}
+	delete(f.images, name)
+	return addonapi.ImageBudget{}, nil
 }
 func (f *fakeAPI) SetEntity(_ context.Context, id string, s any) error {
 	if f.entities == nil {
@@ -74,13 +148,13 @@ func fakeRender(t *testing.T) *[]render.Screen {
 		}
 		return m
 	}
-	panelFn = func(dst, m *image.RGBA) { dst.Pix[0] = m.Pix[0] }
+	panelFn = func(dst, m *image.RGBA, _ render.Grid, _ render.Shape) { dst.Pix[0] = m.Pix[0] }
 	iconsFn = func() []string { return []string{"sun", "cloud", "bell", "rain"} }
 	return &seen
 }
 
 func newApp(t *testing.T, w, h int) (*App, *fakeAPI) {
-	f := &fakeAPI{}
+	f := &fakeAPI{t: t, screen: image.Pt(w, h)}
 	a, err := New(f, addonapi.Welcome{Device: addonapi.Device{Width: w, Height: h, TimeZone: "UTC"}})
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +196,9 @@ func TestStillClockDrawsOncePerSecondAndNeverUnchanged(t *testing.T) {
 	if f.entities[EntityDisplay] != true {
 		t.Fatal("the switch follows the page")
 	}
+	a.Step(ctx, t0.Add(-time.Second))
+	stepFor(t, a, t0.Add(-900*time.Millisecond), t0.Add(-10*time.Millisecond))
+	f.puts = 0
 	wait := a.Step(ctx, t0.Add(100*time.Millisecond))
 	if f.puts != 1 || wait != 900*time.Millisecond {
 		t.Fatalf("puts %d wait %v: still screens wait for the next second", f.puts, wait)
@@ -146,7 +223,7 @@ func TestMessageFlowQueueScrollFlashAndResume(t *testing.T) {
 		t.Fatalf("opens %d forMessage %v len %d", f.opens, a.forMessage, a.queue.Len())
 	}
 	shown(a, t0)
-	if w := a.Step(ctx, t0); w != core.AnimEvery {
+	if w := a.Step(ctx, t0); w > core.AnimEvery {
 		t.Fatalf("a flashing border runs at animation speed, got %v", w)
 	}
 	if m, ok := (*seen)[len(*seen)-1].(render.Message); !ok || m.Text != "Front door" || m.Icon != "bell" || !m.Flash || m.Color.R != 255 {
@@ -172,16 +249,22 @@ func TestMessageKeepsPageOpenWhenAlreadyUp(t *testing.T) {
 	if f.opens != 0 {
 		t.Fatal("already up")
 	}
-	if w := a.Step(ctx, t0); w != core.AnimEvery {
+	if w := a.Step(ctx, t0); w > core.ScrollEvery || a.scroll == nil {
 		t.Fatalf("scrolling text animates: %v", w)
 	}
-	a.Step(ctx, t0.Add(11*time.Second)) // default 10 s over
+	// 34 letters with no time of its own: up until the text has gone round once.
+	pass := core.PassTime(render.Period(a.matrix, render.Message{Text: "A long message that scrolls across"}))
+	a.Step(ctx, t0.Add(11*time.Second))
+	if _, ok := (*seen)[len(*seen)-1].(render.Message); !ok || pass < 20*time.Second {
+		t.Fatalf("gone after 11 s, one pass takes %v", pass)
+	}
+	a.Step(ctx, t0.Add(pass))
 	if _, ok := (*seen)[len(*seen)-1].(render.Clock); !ok || f.closes != 0 {
 		t.Fatalf("clock resumes, page stays: %#v closes %d", (*seen)[len(*seen)-1], f.closes)
 	}
 	// A short message does not animate.
-	cmd(a, CmdMessage, map[string]any{"text": "hi"}, t0.Add(12*time.Second))
-	if w := a.Step(ctx, t0.Add(12*time.Second)); w == core.AnimEvery {
+	cmd(a, CmdMessage, map[string]any{"text": "hi"}, t0.Add(time.Minute))
+	if w := a.Step(ctx, t0.Add(time.Minute)); w != time.Second || a.scroll != nil {
 		t.Fatal("short still message at animation speed")
 	}
 }
@@ -464,8 +547,8 @@ func TestFailedPicturesBackOffAndLogOnce(t *testing.T) {
 
 	f.putErr = nil
 	now = stepFor(t, a, now, now.Add(retryMax+time.Second))
-	if w := a.Step(context.Background(), now); w != core.AnimEvery {
-		t.Errorf("after a picture went through the next frame waits %v, want %v", w, core.AnimEvery)
+	if w := a.Step(context.Background(), now); w > core.AnimEvery {
+		t.Errorf("after a picture went through the next frame waits %v, want at most %v", w, core.AnimEvery)
 	}
 
 	// Every other picture fails, for a whole message: still one line an hour.
@@ -476,7 +559,7 @@ func TestFailedPicturesBackOffAndLogOnce(t *testing.T) {
 		if i%2 == 0 {
 			f.putErr = errors.New("busy")
 		}
-		a.last = nil                                                              // a changed picture each time
+		a.pics.held = map[string]*picture{}                                       // a changed picture each time
 		now = stepFor(t, a, now, now.Add(time.Millisecond)).Add(20 * time.Second) // an hour in few pictures
 	}
 	if n := lines(); n > 2 {
@@ -485,7 +568,7 @@ func TestFailedPicturesBackOffAndLogOnce(t *testing.T) {
 
 	// Brought up again, the page tries at once.
 	f.putErr = errors.New("busy")
-	a.last = nil
+	a.pics.held = map[string]*picture{}
 	stepFor(t, a, now, now.Add(10*time.Minute))
 	a.Screen(context.Background(), addonapi.ScreenEvent{Event: addonapi.EventScreenState, State: addonapi.ScreenStateEvent{On: addonapi.OnPage}}, now)
 	f.putErr, f.puts = nil, 0
@@ -607,39 +690,34 @@ func TestHoldNamedDismissAndScrollRest(t *testing.T) {
 	shown(a, t0)
 	long := "A LONG HELD MESSAGE THAT SCROLLS ACROSS THE MATRIX"
 	cmd(a, CmdPin, map[string]any{"name": "Door", "text": long}, t0)
-	// First 60s scrolls at AnimEvery.
-	if w := a.Step(ctx, t0); w != core.AnimEvery {
-		t.Fatalf("0s wait = %v, want %v", w, core.AnimEvery)
+	// It goes round and round for its first minute. After it, it rests a minute or three passes.
+	var began []time.Duration
+	for now, was := t0, 0; now.Before(t0.Add(6 * time.Minute)); {
+		now = now.Add(a.Step(ctx, now))
+		if a.scroll.pos > 0 && was == 0 {
+			began = append(began, now.Sub(t0))
+		}
+		was = a.scroll.pos
 	}
-	if w := a.Step(ctx, t0.Add(59*time.Second)); w != core.AnimEvery {
-		t.Fatalf("59s wait = %v, want %v", w, core.AnimEvery)
+	pass := time.Duration(render.Period(a.matrix, render.Message{Text: long})) * core.ScrollEvery
+	if len(began) < 4 || began[0] > 3*time.Second || began[1]-began[0] > pass+2*time.Second {
+		t.Fatalf("a pass takes %v, passes began at %v", pass, began)
 	}
-	// Second minute rests at still rate (1s aligned).
-	if w := a.Step(ctx, t0.Add(60*time.Second)); w != time.Second {
-		t.Fatalf("60s wait = %v, want 1s", w)
-	}
-	if w := a.Step(ctx, t0.Add(119*time.Second)); w != time.Second {
-		t.Fatalf("119s wait = %v, want 1s", w)
-	}
-	// Third minute scrolls one pass, then rests again.
-	pass := render.ScrollPass(a.matrix, render.Message{Text: long, Hold: true})
-	if w := a.Step(ctx, t0.Add(120*time.Second)); w != core.AnimEvery {
-		t.Fatalf("120s wait = %v, want %v", w, core.AnimEvery)
-	}
-	afterPass := t0.Add(120*time.Second + pass).Truncate(time.Second).Add(time.Second)
-	if w := a.Step(ctx, afterPass); w != time.Second {
-		t.Fatalf("after pass wait = %v, want 1s", w)
+	for i := 1; i < len(began); i++ {
+		if end := began[i-1] + pass; end > time.Minute && began[i]-end < max(time.Minute, 3*pass)-time.Second {
+			t.Errorf("rested %v before the pass at %v", began[i]-end, began[i])
+		}
 	}
 	// Message queued after held waits in order; dismiss by name drops only target.
-	cmd(a, CmdMessage, map[string]any{"name": "next", "text": "waiting"}, t0.Add(130*time.Second))
-	cmd(a, CmdDismiss, map[string]any{"name": "door"}, t0.Add(131*time.Second))
-	a.Step(ctx, t0.Add(131*time.Second))
+	cmd(a, CmdMessage, map[string]any{"name": "next", "text": "waiting"}, t0.Add(400*time.Second))
+	cmd(a, CmdDismiss, map[string]any{"name": "door"}, t0.Add(401*time.Second))
+	a.Step(ctx, t0.Add(401*time.Second))
 	if m, ok := (*seen)[len(*seen)-1].(render.Message); !ok || m.Text != "waiting" {
 		t.Fatalf("expected waiting message, got %#v", (*seen)[len(*seen)-1])
 	}
 	// Closing page drops held messages too.
-	cmd(a, CmdPin, map[string]any{"text": "held again"}, t0.Add(132*time.Second))
-	a.Screen(ctx, addonapi.ScreenEvent{Event: addonapi.EventScreenState, State: addonapi.ScreenStateEvent{On: addonapi.OnPage, Shown: false}}, t0.Add(133*time.Second))
+	cmd(a, CmdPin, map[string]any{"text": "held again"}, t0.Add(402*time.Second))
+	a.Screen(ctx, addonapi.ScreenEvent{Event: addonapi.EventScreenState, State: addonapi.ScreenStateEvent{On: addonapi.OnPage, Shown: false}}, t0.Add(403*time.Second))
 	if a.queue.Len() != 0 {
 		t.Fatal("closing page did not drop held message")
 	}

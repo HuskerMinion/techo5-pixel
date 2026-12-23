@@ -19,12 +19,8 @@ var (
 	purple = color.RGBA{0xc0, 0x50, 0xff, 255}
 )
 
-const (
-	scrollRate = 15 // LEDs per second: 3 a frame at 5 frames a second
-	scrollGap  = 16 // empty LEDs before the text repeats
-)
-
-func frame(size Size, s Screen, t time.Duration) *image.RGBA {
+// frame draws s at t with its moving text, if it has any, pos LEDs along.
+func frame(size Size, s Screen, t time.Duration, pos int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, size.W, size.H))
 	switch v := s.(type) {
 	case Clock:
@@ -32,51 +28,13 @@ func frame(size Size, s Screen, t time.Duration) *image.RGBA {
 	case Info:
 		drawInfo(img, v, t)
 	case Music:
-		drawMusic(img, v, t)
+		drawMusic(img, v, t, pos)
 	case Message:
-		drawMessage(img, v, t)
+		drawMessage(img, v, t, pos)
 	case Custom:
-		drawCustom(img, v, t)
+		drawCustom(img, v, t, pos)
 	}
 	return img
-}
-
-// textScrollPass is how long one full pass of text width w takes inside boxW, or 0 if it fits.
-func textScrollPass(w, boxW int) time.Duration {
-	if w <= boxW {
-		return 0
-	}
-	period := w + scrollGap
-	return (time.Duration(period)*time.Second + scrollRate - 1) / scrollRate
-}
-
-// scrollPass answers from the same boxes the drawing uses. The clock and info screen never scroll.
-func scrollPass(size Size, s Screen) time.Duration {
-	switch v := s.(type) {
-	case Music:
-		_, _, line := musicLines(v)
-		return textScrollPass(font7.width(line), size.W)
-	case Message:
-		x0, x1 := messageBox(size.W, v.Icon)
-		return textScrollPass(font7.width(v.Text), x1-x0)
-	case Custom:
-		x0, x1 := messageBox(size.W, v.Icon)
-		return textScrollPass(font7.width(v.Text), x1-x0)
-	}
-	return 0
-}
-
-// scrolls is true only when s has text wider than its box.
-func scrolls(size Size, s Screen) bool {
-	return scrollPass(size, s) > 0
-}
-
-// messageBox is the columns a message's or custom screen's text has, on a matrix w wide.
-func messageBox(w int, icon string) (x0, x1 int) {
-	if icon != "" {
-		return 13, w - 3
-	}
-	return 3, w - 3
 }
 
 func hline(img *image.RGBA, x0, x1, y int, c color.RGBA) {
@@ -109,32 +67,6 @@ func drawProgress(img *image.RGBA, p float64, y int, c color.RGBA) {
 	if n > 0 {
 		hline(img, x0, x0+n-1, y, c)
 	}
-}
-
-// scrollText draws s inside [x0,x1) at row y. Text that fits is centered when center is set, else left
-// aligned; wider text scrolls left from t, with a gap before it comes around again.
-func scrollText(img *image.RGBA, f *font, s string, x0, x1, y int, c color.RGBA, t time.Duration, center bool) {
-	scrollTextFn(img, f, s, x0, x1, y, func(int) color.RGBA { return c }, t, center)
-}
-
-func scrollTextFn(img *image.RGBA, f *font, s string, x0, x1, y int, c func(int) color.RGBA, t time.Duration, center bool) {
-	clip := image.Rect(x0, 0, x1, img.Bounds().Dy())
-	w := f.width(s)
-	if w <= x1-x0 {
-		x := x0
-		if center {
-			x += (x1 - x0 - w) / 2
-		}
-		f.drawFn(img, s, x, y, 1, c, clip)
-		return
-	}
-	if t < 0 {
-		t = 0
-	}
-	period := w + scrollGap
-	off := int(t.Seconds()*scrollRate) % period
-	f.drawFn(img, s, x0-off, y, 1, c, clip)
-	f.drawFn(img, s, x0-off+period, y, 1, c, clip)
 }
 
 func drawClock(img *image.RGBA, c Clock, t time.Duration) {
@@ -242,18 +174,15 @@ func musicLines(m Music) (head, sub, line string) {
 	return
 }
 
-func drawMusic(img *image.RGBA, m Music, t time.Duration) {
+func drawMusic(img *image.RGBA, m Music, t time.Duration, pos int) {
 	W, H := img.Bounds().Dx(), img.Bounds().Dy()
 	oy := (H - 32) / 2
-	head, sub, line := musicLines(m)
+	head, sub, _ := musicLines(m)
 	drawIcon(img, "music-note", 2, oy+2, 2, t)
 	font7.draw(img, font7.fit(head, W-23), 22, oy+3, 1, purple, img.Bounds())
 	font5.draw(img, font5.fit(sub, W-23), 22, oy+12, 1, gray, img.Bounds())
-	c := white
-	if !m.Playing {
-		c = gray
-	}
-	scrollText(img, font7, line, 0, W, oy+20, c, t, false)
+	l, _ := lineOf(Size{W, H}, m)
+	l.draw(img, l.colors(t), pos)
 	if m.Progress >= 0 {
 		drawProgress(img, m.Progress, oy+29, purple)
 	}
@@ -295,7 +224,7 @@ func effectColor(s string, c1, c2 color.RGBA, eff Effect, t time.Duration) (func
 	}
 }
 
-func drawMessage(img *image.RGBA, m Message, t time.Duration) {
+func drawMessage(img *image.RGBA, m Message, t time.Duration, pos int) {
 	W, H := img.Bounds().Dx(), img.Bounds().Dy()
 	c := orWhite(m.Color)
 	ch := H
@@ -305,23 +234,13 @@ func drawMessage(img *image.RGBA, m Message, t time.Duration) {
 	if m.Icon != "" {
 		drawIcon(img, m.Icon, 3, (ch-8)/2, 1, t)
 	}
-	x0, x1 := messageBox(W, m.Icon)
-	st := t
-	if m.Hold {
-		st, _, _ = HoldScroll(t, textScrollPass(font7.width(m.Text), x1-x0))
-	}
-	if col, show := effectColor(m.Text, m.Color, m.Color2, m.Effect, t); show {
-		scrollTextFn(img, font7, m.Text, x0, x1, (ch-7)/2, col, st, true)
-	}
+	l, _ := lineOf(Size{W, H}, m)
+	l.draw(img, l.colors(t), pos)
 	if m.HasProgress {
 		// Drawn at H-3 across x=2..W-3 so it leaves a dark gap inside the flash border.
 		drawProgress(img, m.Progress, H-3, c)
 	}
-	beat := 400 * time.Millisecond // two frames on, two off
-	if m.Hold && t >= HoldBusy {
-		beat = time.Second
-	}
-	if m.Flash && (t/beat)%2 == 0 {
+	if m.Flash && (t/FlashBeat(m, t))%2 == 0 {
 		hline(img, 0, W-1, 0, c)
 		hline(img, 0, W-1, H-1, c)
 		for y := 0; y < H; y++ {
@@ -331,7 +250,7 @@ func drawMessage(img *image.RGBA, m Message, t time.Duration) {
 	}
 }
 
-func drawCustom(img *image.RGBA, v Custom, t time.Duration) {
+func drawCustom(img *image.RGBA, v Custom, t time.Duration, pos int) {
 	W, H := img.Bounds().Dx(), img.Bounds().Dy()
 	ch := H
 	if v.HasProgress {
@@ -340,10 +259,8 @@ func drawCustom(img *image.RGBA, v Custom, t time.Duration) {
 	if v.Icon != "" {
 		drawIcon(img, v.Icon, 3, (ch-8)/2, 1, t)
 	}
-	x0, x1 := messageBox(W, v.Icon)
-	if col, show := effectColor(v.Text, v.Color, v.Color2, v.Effect, t); show {
-		scrollTextFn(img, font7, v.Text, x0, x1, (ch-7)/2, col, t, true)
-	}
+	l, _ := lineOf(Size{W, H}, v)
+	l.draw(img, l.colors(t), pos)
 	if v.HasProgress {
 		drawProgress(img, v.Progress, H-3, orWhite(v.Color))
 	}

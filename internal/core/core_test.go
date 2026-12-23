@@ -13,8 +13,8 @@ func TestParseSettings(t *testing.T) {
 	if got := ParseSettings(nil); got != DefaultSettings() {
 		t.Fatalf("defaults: %+v", got)
 	}
-	s := ParseSettings(map[string]any{KeyRotate: 1.0, KeyMessageSecs: "30", KeyClock: "24", KeyShowInfo: false, KeyShowMusic: "false"})
-	if s.Rotate != MinRotate || s.MessageDur != 30*time.Second || s.Clock != Clock24 || s.ShowInfo || s.ShowMusic || !s.ShowWeather {
+	s := ParseSettings(map[string]any{KeyRotate: 1.0, KeyMessageSecs: "30", KeyClock: "24", KeyShowInfo: false, KeyMusic: "off", KeyShape: "square"})
+	if s.Rotate != MinRotate || s.MessageDur != 30*time.Second || s.Clock != Clock24 || s.ShowInfo || s.Music != MusicOff || !s.Square || !s.ShowWeather {
 		t.Fatalf("parsed: %+v", s)
 	}
 	if ParseSettings(map[string]any{KeyRotate: 9999.0}).Rotate != MaxRotate {
@@ -62,7 +62,7 @@ func TestRotationAndMusicOnlyWhilePlaying(t *testing.T) {
 	if got := r.Update(t0.Add(41*time.Second), Available(s, 2, false, nil)); got != Clock {
 		t.Fatalf("music left: %v", got)
 	}
-	if len(Available(Settings{ShowMusic: false, ShowInfo: true}, 1, true, nil)) != 2 {
+	if len(Available(Settings{Music: MusicOff, ShowInfo: true}, 1, true, nil)) != 2 {
 		t.Fatal("music setting off")
 	}
 	if len(Available(s, 0, false, nil)) != 1 {
@@ -386,10 +386,10 @@ func TestWeatherIcon(t *testing.T) {
 }
 
 func TestFrameRateStillVersusMoving(t *testing.T) {
-	if Interval(false, false) != time.Second {
+	if Interval(false) != time.Second {
 		t.Fatal("still is 1 fps")
 	}
-	if Interval(true, false) != AnimEvery || Interval(false, true) != AnimEvery || AnimEvery != 200*time.Millisecond {
+	if Interval(true) != AnimEvery || AnimEvery != 200*time.Millisecond || ScrollEvery != 100*time.Millisecond {
 		t.Fatal("animation interval")
 	}
 }
@@ -423,5 +423,58 @@ func TestRotatorStep(t *testing.T) {
 	}
 	if d := r.Deadline(); !d.Equal(t0.Add(3*time.Second + time.Minute)) {
 		t.Fatalf("deadline %v: the step did not start the screen's time", d)
+	}
+}
+
+func TestMusicSetting(t *testing.T) {
+	for v, want := range map[any]string{nil: MusicRotation, "off": MusicOff, "in the rotation": MusicRotation, "priority while playing": MusicPriority, "": MusicRotation, "loud": MusicRotation, false: MusicRotation} {
+		if got := ParseSettings(map[string]any{KeyMusic: v}).Music; got != want {
+			t.Errorf("%v: %q, want %q", v, got, want)
+		}
+	}
+	s := DefaultSettings()
+	s.Music = MusicPriority
+	custom := []Custom{{Name: "ev", Text: "72%"}}
+	if got := Available(s, 3, true, custom); len(got) != 1 || got[0].Screen != Music {
+		t.Errorf("priority while playing: %v", got)
+	}
+	if got := Available(s, 3, false, custom); len(got) != 3 || got[0].Screen != Clock {
+		t.Errorf("priority with nothing playing: %v", got)
+	}
+	// Music starts: it is there at once. It stops: back to the clock.
+	var r Rotator
+	r.Update(t0, Available(s, 3, false, custom))
+	if got := r.Update(t0.Add(time.Second), Available(s, 3, true, custom)); got != Music {
+		t.Errorf("music started: %v", got)
+	}
+	if got := r.Update(t0.Add(time.Hour), Available(s, 3, true, custom)); got != Music {
+		t.Errorf("an hour on: %v", got)
+	}
+	if got := r.Update(t0.Add(2*time.Hour), Available(s, 3, false, custom)); got != Clock {
+		t.Errorf("music stopped: %v", got)
+	}
+}
+
+func TestABusyScreenStaysButNotForever(t *testing.T) {
+	var r Rotator
+	avail := []Slot{{Screen: Clock, Duration: 10 * time.Second, Busy: true}, {Screen: Info, Duration: 10 * time.Second}}
+	r.Update(t0, avail)
+	if r.Update(t0.Add(15*time.Second), avail) != Clock {
+		t.Error("moved on in the middle of its text")
+	}
+	if r.Update(t0.Add(20*time.Second), avail) != Info {
+		t.Error("stuck")
+	}
+}
+
+func TestDropTimedKeepsHeld(t *testing.T) {
+	var q Queue
+	for _, m := range []Message{{Text: "a", Duration: time.Second}, {Text: "b", Hold: true}, {Text: "c", Duration: time.Second}} {
+		_ = q.Push(m)
+	}
+	q.Current(t0)
+	q.DropTimed()
+	if m, ok := q.Current(t0.Add(time.Hour)); !ok || m.Text != "b" || q.Len() != 1 || !q.Started().Equal(t0.Add(time.Hour)) {
+		t.Errorf("%+v %v, %d left, since %v", m, ok, q.Len(), q.Started())
 	}
 }

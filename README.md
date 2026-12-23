@@ -2,7 +2,7 @@
 
 This add-on turns an Echo Show into a small LED matrix, like an AWTRIX or LaMetric clock. It shows the
 time and weather, a few values from Home Assistant, what is playing, your own screens, corner dots,
-and messages you send to it.
+and messages you send to it. It can also be your home screen, in place of the clock.
 
 ![The clock screen](docs/clock-show5.png)
 
@@ -21,10 +21,29 @@ You need TECHO5 v1.6.86 or newer.
 
 Swipe down from the top or tap the × to go back to TECHO5.
 
+## Use it as the clock face
+
+1. On the device, open Settings and find **Clock style**. It is also on the setup page and in Home Assistant.
+2. Choose **Pixel Display (Add-on)**.
+
+The display is now up all day, and you don't have to open it. It comes back by itself after a voice
+answer, a timer or a notification. The picture moves by a pixel now and then so nothing burns in.
+
+| When | What you see |
+| --- | --- |
+| At night | TECHO5's own night clock, if you use it. The display comes back in the morning. |
+| Music on the device's own radio | The display stays up |
+| Other music on the device | TECHO5's Now Playing. The display comes back after it. |
+| You send a message | It shows on the face, then the clock comes back |
+
+Brightness, dimming and screen off are the device's own, as with any clock. If you use **Swipe between
+clock styles**, a sideways swipe changes the clock style, so tap the arrow to change screens. To go back,
+choose another clock style.
+
 ## Screens
 
 The display moves through its screens on its own. Tap the arrow at the right edge to go to the next one,
-or swipe left and right.
+or swipe left and right. The arrow is hidden while text scrolls, and swiping still works then.
 
 | Screen | What it shows |
 | --- | --- |
@@ -66,11 +85,11 @@ data:
 | `color` | red, green, blue, yellow, orange, white, purple, pink, cyan or `#rrggbb`. Two with a comma, like `orange,blue`, make a gradient. |
 | `effect` | `rainbow` or `blink` |
 | `flash` | `true` for a flashing border |
-| `seconds` | How long it shows, 1 to 600 |
+| `seconds` | How long it shows, 1 to 600. Without it, a long message stays until it has scrolled through once. |
 | `repeat` | How many times it shows, up to 20 |
 
-Long messages scroll. Allow about half a second per letter, or the end won't be seen. Up to 10 messages
-can wait their turn.
+Long messages scroll. If you set `seconds`, allow about a second per letter, or the end won't be seen. Up
+to 10 messages can wait their turn.
 
 ## Keep a message until you dismiss it
 
@@ -98,7 +117,8 @@ data:
   args: '{"name": "door"}'
 ```
 
-Closing the display drops every message, pinned ones too. After a pinned message's first minute, long text
+Closing the display drops every message, pinned ones too. On the clock face, pinned messages are kept while
+something else is on the screen. After a pinned message's first minute, long text
 mostly rests and scrolls through now and then.
 
 ## Add a custom screen
@@ -122,7 +142,7 @@ data:
 | `color` | Text and bar color. Two with a comma make a gradient. |
 | `effect` | `rainbow` or `blink` |
 | `progress` | Optional bar near the bottom, 0 to 100 |
-| `seconds` | How long this screen stays each turn, 3 to 120 (defaults to the setting) |
+| `seconds` | How long this screen stays each turn, 3 to 120. Defaults to the setting, or longer if the text needs it to scroll through once. |
 | `minutes` | Removed if not updated for this long, 1 to 1440 (default 0, stays until removed or restart) |
 
 Sending the same name again updates it in place and keeps its spot in the rotation. If it is on screen
@@ -180,6 +200,9 @@ call, the music screen goes away after 15 minutes.
 
 ![The music screen](docs/music-show5.png)
 
+A long title scrolls through once before the display moves on. To keep the music on screen the whole time
+it plays, set **Music screen** to **priority while playing**. Messages still show over it.
+
 ## Icons
 
 sun, cloud, partly-cloudy, rain, snow, storm, fog, moon, wind, thermometer, drop, bell, music-note, home,
@@ -201,7 +224,8 @@ These are on the add-on's card on the setup page.
 | Clock | auto, which follows the device |
 | Weather on the clock | on (this also controls the weather on the information screen) |
 | Information screen | on |
-| Music screen | on |
+| Music screen | in the rotation. It can also be off, or priority while playing. |
+| Pixel shape | round. It can also be square. |
 
 ## Home Assistant entities
 
@@ -215,10 +239,13 @@ These are on the add-on's card on the setup page.
 
 ## Processor use and storage
 
-A still screen draws once a second. Animated icons, blinking text and blinking corner dots all change
-once a second, so they ride on that same draw rate. Only scrolling text and flashing message borders
-draw 5 times a second. On a Show 5 that costs most of one of its four cores while text moves or a border
-flashes. After its first minute, a pinned message mostly rests and its border flashes once a second.
+A still screen is checked once a second, and a picture is only sent when something changed. Scrolling text
+moves one LED at a time, 10 times a second. Each piece of the text is sent once and then only moved, so
+scrolling needs little work from the add-on. A flashing border changes 5 times a second between two
+pictures. After its first minute, a pinned message mostly rests and its border flashes once a second.
+
+To save work, icons stand still while text scrolls, while a border flashes, and on the clock face. On a
+Show 8, a flashing border stays lit while the text scrolls.
 
 The add-on itself writes no files. If a picture can't be drawn, it logs that once an hour at most. The
 rows, custom screens, indicators and messages you send are kept in memory and are gone after a restart.

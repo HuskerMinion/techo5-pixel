@@ -49,17 +49,23 @@ func (s Screen) String() string {
 type Slot struct {
 	Screen   Screen
 	Duration time.Duration
+	// Busy keeps the screen up past its time while its text is still on its first way round, but never
+	// past twice its time.
+	Busy bool
 }
 
 // Available lists the screens that take part in the rotation now: the clock always, the information
 // screen when it is on and has rows, music when it is on and something plays, then custom screens in
-// the order they were first added.
+// the order they were first added. Music with priority is the only one while something plays.
 func Available(s Settings, infoRows int, playing bool, custom []Custom) []Slot {
+	if s.Music == MusicPriority && playing {
+		return []Slot{{Screen: Music, Duration: s.Rotate}}
+	}
 	out := []Slot{{Screen: Clock, Duration: s.Rotate}}
 	if s.ShowInfo && infoRows > 0 {
 		out = append(out, Slot{Screen: Info, Duration: s.Rotate})
 	}
-	if s.ShowMusic && playing {
+	if s.Music != MusicOff && playing {
 		out = append(out, Slot{Screen: Music, Duration: s.Rotate})
 	}
 	for _, c := range custom {
@@ -101,7 +107,7 @@ func (r *Rotator) Update(now time.Time, avail []Slot) Screen {
 		return r.cur
 	}
 	r.curDur = avail[idx].Duration
-	if now.Sub(r.since) >= r.curDur {
+	if up := now.Sub(r.since); up >= r.curDur && !(avail[idx].Busy && up < 2*r.curDur) {
 		if len(avail) > 1 {
 			next := avail[(idx+1)%len(avail)]
 			r.cur, r.curDur = next.Screen, next.Duration

@@ -27,6 +27,7 @@ func main() {
 	cyan := color.RGBA{0x5a, 0xd1, 0xff, 255}
 	red := color.RGBA{0xff, 0x30, 0x40, 255}
 	blue := color.RGBA{0x2f, 0x8c, 0xff, 255}
+	song := render.Music{Source: "KXYZ 90.3 FM", Title: "Morning Song", Artist: "The Example Band", Progress: 0.35, Playing: true}
 	screens := []struct {
 		name string
 		s    render.Screen
@@ -40,7 +41,7 @@ func main() {
 			{Icon: "door", Text: "OK", Color: green},
 			{Icon: "lock", Text: "LOCKED", Color: color.RGBA{0xd8, 0xd8, 0xd8, 255}},
 		}}, 0},
-		{"music", render.Music{Source: "KEXP 90.3 FM", Title: "No Surprises", Artist: "Radiohead", Progress: 0.35, Playing: true}, 2 * time.Second},
+		{"music", song, 2 * time.Second},
 		{"message", render.Message{Text: "WASHER DONE", Icon: "washer", Color: orange, Flash: true}, 0},
 		{"message-scroll", render.Message{Text: "DINNER IS READY IN THE KITCHEN", Effect: render.EffectRainbow}, time.Second},
 		{"message-progress", render.Message{Text: "DRYER", Icon: "timer", Color: cyan, Progress: 0.65, HasProgress: true, Flash: true}, 0},
@@ -57,6 +58,9 @@ func main() {
 		for _, sc := range screens {
 			write(filepath.Join(*out, sc.name+"-"+sz.name+".png"), sz.w, sz.h, render.Frame(sz.sz, sc.s, sc.t))
 		}
+		// Text half way round, and the clock in square LEDs.
+		write(filepath.Join(*out, "music-moving-"+sz.name+".png"), sz.w, sz.h, render.Scrolled(sz.sz, song, 2*time.Second, 53))
+		writeAs(filepath.Join(*out, "clock-square-"+sz.name+".png"), sz.w, sz.h, render.Frame(sz.sz, screens[0].s, 0), render.Square)
 		// Preview corner indicators (1 top-left, 2 top-right, 3 bottom-right) over the clock.
 		clk := render.Frame(sz.sz, render.Clock{Now: now, WeatherIcon: "rain", Temp: "52°F"}, time.Second)
 		paintDot(clk, 0, 0, red)
@@ -99,9 +103,12 @@ func paintDot(img *image.RGBA, x, y int, c color.RGBA) {
 	}
 }
 
-func write(path string, w, h int, matrix *image.RGBA) {
+func write(path string, w, h int, matrix *image.RGBA) { writeAs(path, w, h, matrix, render.Round) }
+
+func writeAs(path string, w, h int, matrix *image.RGBA, shape render.Shape) {
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	render.Panel(dst, matrix)
+	size := render.Size{W: matrix.Rect.Dx(), H: matrix.Rect.Dy()}
+	render.Panel(dst, matrix, render.Fill(size, w, h), shape)
 	f, err := os.Create(path)
 	if err != nil {
 		fmt.Println(err)

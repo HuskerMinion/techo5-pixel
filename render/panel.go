@@ -8,8 +8,13 @@ import (
 
 var (
 	ledOff  = [3]int32{0x14, 0x17, 0x1c} // an LED that is off
-	sprites sync.Map                     // pitch -> *sprite
+	sprites sync.Map                     // spriteKey -> *sprite
 )
+
+type spriteKey struct {
+	pitch int
+	shape Shape
+}
 
 // sprite is one LED cell at a given pitch: mask is the lit shape (core plus glow, 0..256) and off the
 // RGBA pixels of an unlit LED.
@@ -20,27 +25,38 @@ type sprite struct {
 	spill [4][]int32 // glow a lit LED casts into its left, right, upper, lower neighbor cell
 }
 
-// glow is the bloom brightness (0..1) at distance d from an LED center with core radius r, pitch p.
-func glow(d, r, p float64) float64 {
-	k := 1 - (d-r)/p
+// edge is how far x, y (from the LED's center) is outside the lit part of an LED at pitch p, negative
+// inside it. The lit part is 0.8 of the pitch across, whatever the shape.
+func (sh Shape) edge(x, y, p float64) float64 {
+	r := 0.40 * p
+	if sh == Square {
+		dx, dy := math.Abs(x)-r, math.Abs(y)-r
+		return math.Hypot(max(dx, 0), max(dy, 0)) + min(max(dx, dy), 0)
+	}
+	return math.Hypot(x, y) - r
+}
+
+// glow is the bloom brightness (0..1) at distance d outside the lit part, at pitch p.
+func glow(d, p float64) float64 {
+	k := 1 - d/p
 	if k <= 0 {
 		return 0
 	}
 	return 0.40 * k * k * k
 }
 
-func spriteFor(p int) *sprite {
-	if s, ok := sprites.Load(p); ok {
+func spriteFor(p int, shape Shape) *sprite {
+	key := spriteKey{p, shape}
+	if s, ok := sprites.Load(key); ok {
 		return s.(*sprite)
 	}
 	s := &sprite{pitch: p, mask: make([]int32, p*p), off: make([]byte, p*p*4)}
-	r := 0.40 * float64(p)
-	half := float64(p) / 2
+	pf, half := float64(p), float64(p)/2
 	for y := 0; y < p; y++ {
 		for x := 0; x < p; x++ {
-			d := math.Hypot(float64(x)+0.5-half, float64(y)+0.5-half)
-			cov := math.Min(1, math.Max(0, r+0.5-d))
-			g := glow(d, r, float64(p))
+			d := shape.edge(float64(x)+0.5-half, float64(y)+0.5-half, pf)
+			cov := math.Min(1, math.Max(0, 0.5-d))
+			g := glow(d, pf)
 			i := y*p + x
 			s.mask[i] = int32((cov + (1-cov)*g) * 256)
 			for c := 0; c < 3; c++ {
@@ -54,12 +70,12 @@ func spriteFor(p int) *sprite {
 		s.spill[k] = make([]int32, p*p)
 		for y := 0; y < p; y++ {
 			for x := 0; x < p; x++ {
-				d := math.Hypot(float64(x)+0.5-half-o[0]*float64(p), float64(y)+0.5-half-o[1]*float64(p))
-				s.spill[k][y*p+x] = int32(glow(d, r, float64(p)) * 256)
+				d := shape.edge(float64(x)+0.5-half-o[0]*pf, float64(y)+0.5-half-o[1]*pf, pf)
+				s.spill[k][y*p+x] = int32(glow(d, pf) * 256)
 			}
 		}
 	}
-	actual, _ := sprites.LoadOrStore(p, s)
+	actual, _ := sprites.LoadOrStore(key, s)
 	return actual.(*sprite)
 }
 
@@ -73,29 +89,37 @@ func fillBlack(dst *image.RGBA, r image.Rectangle) {
 	}
 }
 
-func panel(dst, matrix *image.RGBA) {
+// cells is r of matrix with one LED more on every side, drawn and cut back to r: the glow the LEDs around
+// it cast into it is there, so parts put side by side look like one panel.
+func cells(matrix *image.RGBA, r image.Rectangle, p int, shape Shape) *image.RGBA {
+	m := image.NewRGBA(image.Rect(0, 0, r.Dx()+2, r.Dy()+2))
+	for y := 0; y < m.Rect.Dy(); y++ {
+		for x := 0; x < m.Rect.Dx(); x++ {
+			if at := image.Pt(r.Min.X-1+x, r.Min.Y-1+y); at.In(matrix.Rect) {
+				m.SetRGBA(x, y, matrix.RGBAAt(at.X, at.Y))
+			}
+		}
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, m.Rect.Dx()*p, m.Rect.Dy()*p))
+	panel(dst, m, Grid{Pitch: p}, shape)
+	return dst.SubImage(dst.Rect.Inset(p)).(*image.RGBA)
+}
+
+func panel(dst, matrix *image.RGBA, g Grid, shape Shape) {
 	mw, mh := matrix.Rect.Dx(), matrix.Rect.Dy()
-	dw, dh := dst.Rect.Dx(), dst.Rect.Dy()
-	if mw == 0 || mh == 0 {
+	p := g.Pitch
+	ox, oy := dst.Rect.Min.X+g.X, dst.Rect.Min.Y+g.Y
+	if mw == 0 || mh == 0 || p < 1 || !image.Rect(ox, oy, ox+mw*p, oy+mh*p).In(dst.Rect) {
 		fillBlack(dst, dst.Rect)
 		return
 	}
-	p := dw / mw
-	if q := dh / mh; q < p {
-		p = q
-	}
-	if p < 1 {
-		fillBlack(dst, dst.Rect)
-		return
-	}
-	ox, oy := dst.Rect.Min.X+(dw-mw*p)/2, dst.Rect.Min.Y+(dh-mh*p)/2
 	// Only the margins need clearing: every LED cell is written in full below.
 	fillBlack(dst, image.Rect(dst.Rect.Min.X, dst.Rect.Min.Y, dst.Rect.Max.X, oy))
 	fillBlack(dst, image.Rect(dst.Rect.Min.X, oy+mh*p, dst.Rect.Max.X, dst.Rect.Max.Y))
 	fillBlack(dst, image.Rect(dst.Rect.Min.X, oy, ox, oy+mh*p))
 	fillBlack(dst, image.Rect(ox+mw*p, oy, dst.Rect.Max.X, oy+mh*p))
 
-	sp := spriteFor(p)
+	sp := spriteFor(p, shape)
 	for y := 0; y < mh; y++ {
 		mrow := matrix.Pix[matrix.PixOffset(matrix.Rect.Min.X, matrix.Rect.Min.Y+y):]
 		for x := 0; x < mw; x++ {

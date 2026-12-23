@@ -85,19 +85,46 @@ func (Music) isScreen()   {}
 func (Message) isScreen() {}
 func (Custom) isScreen()  {}
 
-// Frame is the matrix for screen s at time t into the screen's life (t drives scrolling and flashing):
-// W x H, one pixel per LED, black for an LED that is off.
-func Frame(size Size, s Screen, t time.Duration) *image.RGBA { return frame(size, s, t) }
+// Frame is the matrix for screen s at time t into the screen's life (t drives icons, blinking and
+// flashing): W x H, one pixel per LED, black for an LED that is off. Text too wide for its room stands at
+// its start; Marquee and Scrolled say how it moves.
+func Frame(size Size, s Screen, t time.Duration) *image.RGBA { return frame(size, s, t, 0) }
 
-// Panel draws matrix onto dst as LEDs: round glowing dots with dim unlit LEDs, centered, scaled to the
-// largest whole LED pitch that fits dst.
-func Panel(dst *image.RGBA, matrix *image.RGBA) { panel(dst, matrix) }
+// Scrolled is Frame with the moving text pos LEDs along its way: what the screen looks like then.
+func Scrolled(size Size, s Screen, t time.Duration, pos int) *image.RGBA {
+	return frame(size, s, t, max(pos, 0))
+}
+
+// Shape is how one LED is drawn.
+type Shape uint8
+
+const (
+	Round Shape = iota
+	Square
+)
+
+// Grid is where the LEDs are on the screen: Pitch pixels from one to the next, the first one's cell with
+// its top left at X, Y.
+type Grid struct{ Pitch, X, Y int }
+
+// Fill is the largest whole LED pitch at which a matrix of size fits a w x h screen, centered.
+func Fill(size Size, w, h int) Grid {
+	if size.W <= 0 || size.H <= 0 {
+		return Grid{}
+	}
+	p := min(w/size.W, h/size.H)
+	return Grid{Pitch: p, X: (w - p*size.W) / 2, Y: (h - p*size.H) / 2}
+}
+
+// Panel draws matrix onto dst as LEDs, glowing dots with dim unlit ones between them, at g. What of dst
+// the matrix does not cover is black.
+func Panel(dst *image.RGBA, matrix *image.RGBA, g Grid, shape Shape) { panel(dst, matrix, g, shape) }
+
+// Cells draws the part r of matrix as Panel would at that pitch, the glow of the LEDs just outside r
+// included, as a picture of its own. LEDs past the matrix's edge are off.
+func Cells(matrix *image.RGBA, r image.Rectangle, pitch int, shape Shape) *image.RGBA {
+	return cells(matrix, r, pitch, shape)
+}
 
 // Icons is the names of the built-in 8x8 icons.
 func Icons() []string { return icons() }
-
-// Scrolls is whether s has text that moves on a matrix of size, so it needs more than a frame a second.
-func Scrolls(size Size, s Screen) bool { return scrolls(size, s) }
-
-// ScrollPass is how long one full pass of scrolling text takes on size, or 0 when s does not scroll.
-func ScrollPass(size Size, s Screen) time.Duration { return scrollPass(size, s) }

@@ -18,7 +18,8 @@ const (
 	KeyClock       = "clock_format"
 	KeyShowWeather = "show_weather"
 	KeyShowInfo    = "show_info"
-	KeyShowMusic   = "show_music"
+	KeyMusic       = "music"
+	KeyShape       = "pixel_shape"
 	KeyMessageSecs = "message_seconds"
 )
 
@@ -60,19 +61,34 @@ const (
 	Clock24   = "24"
 )
 
+// When the music screen shows, as the setting's choices say it. It took the place of an on/off setting,
+// show_music, whose saved value TECHO5 does not hand on: it gives an add-on only what addon.json declares.
+const (
+	MusicOff      = "off"
+	MusicRotation = "in the rotation"
+	MusicPriority = "priority while playing" // the only screen while something plays; messages still win
+)
+
+// Pixel shapes.
+const (
+	ShapeRound  = "round"
+	ShapeSquare = "square"
+)
+
 // Settings are the owner's settings, parsed and held to their limits.
 type Settings struct {
 	Rotate      time.Duration
 	Clock       string
 	ShowWeather bool
 	ShowInfo    bool
-	ShowMusic   bool
+	Music       string
+	Square      bool // square pixels, not round ones
 	MessageDur  time.Duration
 }
 
 // DefaultSettings is what an add-on with no saved settings runs on.
 func DefaultSettings() Settings {
-	return Settings{Rotate: DefaultRotate, Clock: ClockAuto, ShowWeather: true, ShowInfo: true, ShowMusic: true, MessageDur: DefaultMessage}
+	return Settings{Rotate: DefaultRotate, Clock: ClockAuto, ShowWeather: true, ShowInfo: true, Music: MusicRotation, MessageDur: DefaultMessage}
 }
 
 // ParseSettings reads the values the daemon sends (numbers as float64, booleans, strings) and holds
@@ -101,8 +117,14 @@ func ParseSettings(v map[string]any) Settings {
 	if b, ok := boolean(v[KeyShowInfo]); ok {
 		s.ShowInfo = b
 	}
-	if b, ok := boolean(v[KeyShowMusic]); ok {
-		s.ShowMusic = b
+	if str, ok := v[KeyMusic].(string); ok {
+		switch str = strings.TrimSpace(str); str {
+		case MusicOff, MusicRotation, MusicPriority:
+			s.Music = str
+		}
+	}
+	if str, ok := v[KeyShape].(string); ok {
+		s.Square = strings.TrimSpace(str) == ShapeSquare
 	}
 	return s
 }
