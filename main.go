@@ -1,5 +1,5 @@
-// Command techo5-pixel is a TECHO5 add-on that turns an Echo Show's screen into a pixel display, like an
-// AWTRIX or LaMetric clock: a pixel clock, information rows, what plays, and messages from Home Assistant.
+// Command techo5-pixel is a TECHO5 add-on that turns an Echo Show's screen into a panel of big LEDs:
+// a pixel clock, information rows, what plays, and messages from Home Assistant.
 package main
 
 import (

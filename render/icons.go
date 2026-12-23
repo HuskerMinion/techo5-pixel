@@ -181,8 +181,8 @@ var iconList = []namedIcon{
 		{"........", "nnnyynnn", "nnnyynnn", "nnnyynnn", "nnnnnnnn", "nnnnnnnn", "nnnnnwwn", "nnnnnnnn"},
 	}},
 	{"dishwasher", [][8]string{
-		{"ssssssss", "sG....ss", "ssssssss", "s.wwww.s", "sww..wws", "s.wwww.s", "s.c..c.s", "ssssssss"},
-		{"ssssssss", "sG....ss", "ssssssss", "s.wwww.s", "sww..wws", "s.wwww.s", "sc.cc.cs", "ssssssss"},
+		{"ssssssss", "s.c..c..", "s.w.w.w.", "s.w.w.w.", "s.w.w.w.", "sggggggg", "s.......", "ssssssss"},
+		{"ssssssss", "s...c..c", "s.w.w.w.", "s.w.w.w.", "s.w.w.w.", "sggggggg", "s.......", "ssssssss"},
 	}},
 	{"dryer", [][8]string{
 		{"ssssssss", "so....ss", "ssssssss", "s.oooo.s", "s.oyro.s", "s.oryo.s", "s..oo..s", "ssssssss"},
@@ -249,7 +249,7 @@ var iconList = []namedIcon{
 		{".yyyyyyy", "yccyccyc", "yccyccyc", "yyyyyyyy", "yyyyyyyr", "ykkyykky", ".gg..gg.", "........"},
 	}},
 	{"bike", [][8]string{
-		{"........", ".ss..ss.", "..r...r.", "..rrrrr.", ".r.rr.r.", "ggg..ggg", "g.g..g.g", "ggg..ggg"},
+		{".ww.....", "..r..ww.", "..rrrr..", "..r..r..", ".ssrrss.", "s..ss..s", "s..ss..s", ".ss..ss."},
 	}},
 	{"plane", [][8]string{
 		{"...ww...", "...ww...", "..wwww..", "wwwwwwww", "ww.ww.ww", "...ww...", "..wwww..", ".w.ww.w."},

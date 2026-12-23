@@ -1,6 +1,6 @@
 # Pixel display for TECHO5
 
-This add-on turns an Echo Show into a small LED matrix, like an AWTRIX or LaMetric clock. It shows the
+This add-on turns an Echo Show into a panel of big, glowing LEDs, like a retro pixel clock. It shows the
 time and weather, a few values from Home Assistant, what is playing, your own screens, corner dots,
 and messages you send to it. It can also be your home screen, in place of the clock.
 

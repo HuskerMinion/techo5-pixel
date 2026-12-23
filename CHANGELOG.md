@@ -1,6 +1,6 @@
 # Changelog
 
-## Next version
+## 0.3.0
 
 - Scrolling text is smooth. It moves one LED at a time, and far less is sent to the device.
 - A long title, message or screen of yours stays until it has scrolled through once. If you set `seconds`,
