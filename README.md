@@ -205,8 +205,8 @@ it plays, set **Music screen** to **priority while playing**. Messages still sho
 
 ## Icons
 
-To see them all, open [docs/icons.html](docs/icons.html) here on GitHub, press **Download raw file**, and
-open the file in your browser. Each icon has a button that copies its name.
+See them all on the [icon page](https://huskerminion.github.io/techo5-pixel/icons.html). Each icon has a
+button that copies its name.
 
 | Kind | Names |
 | --- | --- |

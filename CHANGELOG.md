@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - 35 new icons: heating and cooling, computers, sound and games, money, and nine brands such as YouTube and
   Bitcoin. Some other words for them work too, like `ac`, `cpu` and `btc`.
