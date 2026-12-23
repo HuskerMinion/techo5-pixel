@@ -205,13 +205,22 @@ it plays, set **Music screen** to **priority while playing**. Messages still sho
 
 ## Icons
 
-sun, cloud, partly-cloudy, rain, snow, storm, fog, moon, wind, thermometer, drop, bell, music-note, home,
-light-bulb, door, lock, warning, info, heart, check, battery, charging, washer, calendar, mail, phone,
-timer, car, trash, plant, fire, leak, fan, tv, robot-vacuum, package
+| Kind | Names |
+| --- | --- |
+| Weather | sun, cloud, partly-cloudy, rain, snow, storm, fog, moon, wind, sunrise, sunset, umbrella, thermometer |
+| House | home, door, window, blinds, garage, lock, key, doorbell, camera, light-bulb, bed, shower, toilet, plug, solar, battery, charging, wifi, fan, leak, fire, drop |
+| Appliances | washer, dryer, dishwasher, oven, microwave, fridge, coffee, tv, robot-vacuum |
+| People and pets | person, people, baby, dog, cat, heart |
+| Getting around | car, bus, bike, train, plane |
+| Day to day | bell, clock, alarm, timer, calendar, mail, phone, package, shopping, trash, medicine, book, music-note, gift, cake, plant, tree |
+| Signs | warning, info, check, cross, question, up, down |
+
+Some other words work too, like `refrigerator`, `bicycle`, `airplane`, `pill` and `birthday`.
 
 Rain, snow, storm, wind, sun, bell, washer, heart, music-note, charging, warning, partly-cloudy, fog,
-moon, phone, timer, fire, leak, fan and robot-vacuum animate once per second. The weather icons also
-have animated 16 by 16 versions for the information screen.
+moon, phone, timer, fire, leak, fan, robot-vacuum, dishwasher, dryer, coffee, shower, doorbell, cake and
+alarm animate once per second. The weather icons also have animated 16 by 16 versions for the information
+screen.
 
 ## Settings
 

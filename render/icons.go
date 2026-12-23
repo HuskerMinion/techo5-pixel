@@ -180,6 +180,139 @@ var iconList = []namedIcon{
 	{"package", [][8]string{
 		{"........", "nnnyynnn", "nnnyynnn", "nnnyynnn", "nnnnnnnn", "nnnnnnnn", "nnnnnwwn", "nnnnnnnn"},
 	}},
+	{"dishwasher", [][8]string{
+		{"ssssssss", "sG....ss", "ssssssss", "s.wwww.s", "sww..wws", "s.wwww.s", "s.c..c.s", "ssssssss"},
+		{"ssssssss", "sG....ss", "ssssssss", "s.wwww.s", "sww..wws", "s.wwww.s", "sc.cc.cs", "ssssssss"},
+	}},
+	{"dryer", [][8]string{
+		{"ssssssss", "so....ss", "ssssssss", "s.oooo.s", "s.oyro.s", "s.oryo.s", "s..oo..s", "ssssssss"},
+		{"ssssssss", "so....ss", "ssssssss", "s.oooo.s", "s.oryo.s", "s.oyro.s", "s..oo..s", "ssssssss"},
+	}},
+	{"oven", [][8]string{
+		{"ssssssss", "srsrsrss", "ssssssss", "s.wwww.s", "s......s", "s.oyyo.s", "s.oooo.s", "ssssssss"},
+	}},
+	{"microwave", [][8]string{
+		{"........", "ssssssss", "s.....sG", "s.yyy.ss", "s.yyy.sk", "s.....sk", "ssssssss", "........"},
+	}},
+	{"fridge", [][8]string{
+		{".cccccc.", ".ccccwc.", ".ccccwc.", ".eeeeee.", ".ccccwc.", ".ccccwc.", ".cccccc.", ".k....k."},
+	}},
+	{"coffee", [][8]string{
+		{"..s..s..", ".s..s...", "nnnnnn..", "wwwwwwww", "wwwwww.w", "wwwwww.w", "wwwwwwww", ".wwww..."},
+		{".s..s...", "..s..s..", "nnnnnn..", "wwwwwwww", "wwwwww.w", "wwwwww.w", "wwwwwwww", ".wwww..."},
+	}},
+	{"shower", [][8]string{
+		{"ggggg...", "g...g...", "g.sssss.", "g.......", "g.c.c.c.", "g.......", "g.c.c.c.", "g......."},
+		{"ggggg...", "g...g...", "g.sssss.", "g.c.c.c.", "g.......", "g.c.c.c.", "g.......", "g.c.c.c."},
+	}},
+	{"toilet", [][8]string{
+		{"www.....", "www.....", "www.....", "wwgggggg", ".wwwwwww", "..wwwww.", "..wwww..", "..wwwww."},
+	}},
+	{"bed", [][8]string{
+		{"........", "n.......", "n.......", "nwwbbbbb", "nwwbbbbb", "nnnnnnnn", "n......n", "........"},
+	}},
+	{"window", [][8]string{
+		{"wwwwwwww", "wccwwccw", "wccwwccw", "wwwwwwww", "wccwwccw", "wccwwccw", "wwwwwwww", "nnnnnnnn"},
+	}},
+	{"blinds", [][8]string{
+		{"gggggggg", "ssssssss", "........", "ssssssss", "........", "ssssssss", "......y.", "......y."},
+	}},
+	{"garage", [][8]string{
+		{"...gg...", ".gggggg.", "gggggggg", "gwwwwwwg", "geeeeeeg", "gwwwwwwg", "geeeeeeg", "gwwwwwwg"},
+	}},
+	{"key", [][8]string{
+		{"........", ".yyy....", "y...y...", "y...yyyy", "y...y.yy", ".yyy..y.", "........", "........"},
+	}},
+	{"camera", [][8]string{
+		{"........", "..sss...", "ssssssrs", "sskbbkss", "ssbccbss", "sskbbkss", "ssssssss", "........"},
+	}},
+	{"doorbell", [][8]string{
+		{".ssssss.", ".s....s.", ".s.yy.s.", ".syyyys.", ".syyyys.", ".s.yy.s.", ".s....s.", ".ssssss."},
+		{".ssssss.", ".s....s.", ".s.oo.s.", ".soooos.", ".soooos.", ".s.oo.s.", ".s....s.", ".ssssss."},
+	}},
+	{"person", [][8]string{
+		{"...cc...", "..cccc..", "...cc...", ".bbbbbb.", "bbbbbbbb", "b.bbbb.b", "..b..b..", "..b..b.."},
+	}},
+	{"people", [][8]string{
+		{"........", ".cc..yy.", ".cc..yy.", "........", "bbbboooo", "bbbboooo", "bbbboooo", "........"},
+	}},
+	{"baby", [][8]string{
+		{"...nn...", ".yyyyyy.", "yyyyyyyy", "y.yyyy.y", "yyyyyyyy", "yyyccyyy", ".yyccyy.", "..yyyy.."},
+	}},
+	{"dog", [][8]string{
+		{".nnnnnn.", "nnwwwwnn", "nnkwwknn", "nnwwwwnn", ".wwkkww.", ".wwwwww.", "..wrrw..", "...rr..."},
+	}},
+	{"cat", [][8]string{
+		{"o......o", "oo....oo", "oooooooo", "oGooooGo", "oooooooo", "wowppowo", "oooooooo", ".oooooo."},
+	}},
+	{"bus", [][8]string{
+		{".yyyyyyy", "yccyccyc", "yccyccyc", "yyyyyyyy", "yyyyyyyr", "ykkyykky", ".gg..gg.", "........"},
+	}},
+	{"bike", [][8]string{
+		{"........", ".ss..ss.", "..r...r.", "..rrrrr.", ".r.rr.r.", "ggg..ggg", "g.g..g.g", "ggg..ggg"},
+	}},
+	{"plane", [][8]string{
+		{"...ww...", "...ww...", "..wwww..", "wwwwwwww", "ww.ww.ww", "...ww...", "..wwww..", ".w.ww.w."},
+	}},
+	{"train", [][8]string{
+		{".rrrrrr.", "rccccccr", "rccccccr", "rrrrrrrr", "ryrrrryr", "rrrrrrrr", ".gg..gg.", "gg....gg"},
+	}},
+	{"sunrise", [][8]string{
+		{"...ww...", "..wwww..", "........", "..yyyy..", ".yyyyyy.", "yyyyyyyy", "bbbbbbbb", "........"},
+	}},
+	{"sunset", [][8]string{
+		{"..wwww..", "...ww...", "........", "..oooo..", ".oooooo.", "oooooooo", "bbbbbbbb", "........"},
+	}},
+	{"umbrella", [][8]string{
+		{"...pp...", ".pppppp.", "pppppppp", "p.ps.p.p", "...s....", "...s....", ".s.s....", "..s....."},
+	}},
+	{"tree", [][8]string{
+		{"...GG...", "..GGGG..", "...GG...", "..GGGG..", ".GGGGGG.", "GGGGGGGG", "...nn...", "...nn..."},
+	}},
+	{"gift", [][8]string{
+		{"..y..y..", "...yy...", "rrryyrrr", "yyyyyyyy", "rrryyrrr", "rrryyrrr", "rrryyrrr", "........"},
+	}},
+	{"cake", [][8]string{
+		{"..o..o..", "..w..w..", ".pppppp.", "pwppwppw", "nnnnnnnn", "wwwwwwww", "nnnnnnnn", "........"},
+		{"..y..y..", "..w..w..", ".pppppp.", "pwppwppw", "nnnnnnnn", "wwwwwwww", "nnnnnnnn", "........"},
+	}},
+	{"clock", [][8]string{
+		{"..wwww..", ".w.r..w.", "w..r...w", "w..r...w", "w..rrr.w", "w......w", ".w....w.", "..wwww.."},
+	}},
+	{"alarm", [][8]string{
+		{"rr....rr", "r.rrrr.r", ".rwwwwr.", ".rwkwwr.", ".rwkkwr.", ".rwwwwr.", "..rrrr..", ".r....r."},
+		{"yy....yy", "y.rrrr.y", ".rwwwwr.", ".rwkwwr.", ".rwkkwr.", ".rwwwwr.", "..rrrr..", ".r....r."},
+	}},
+	{"plug", [][8]string{
+		{"..s..s..", "..s..s..", ".wwwwww.", ".wwwwww.", ".wwwwww.", "..wwww..", "...gg...", "...gg..."},
+	}},
+	{"solar", [][8]string{
+		{"yyy.....", "yyy.....", "yy......", ".wwwwwww", ".wbbwbbw", ".wwwwwww", ".wbbwbbw", ".wwwwwww"},
+	}},
+	{"wifi", [][8]string{
+		{"........", "..cccc..", ".c....c.", "c..cc..c", "..c..c..", "........", "...cc...", "...cc..."},
+	}},
+	{"medicine", [][8]string{
+		{"....rrr.", "...rrrrr", "..rrrrrr", ".wrrrrr.", "wwwwrr..", "wwwww...", "wwwww...", ".www...."},
+	}},
+	{"book", [][8]string{
+		{".bbbbbb.", "bbyyyyb.", "bbbbbbb.", "bbyyybb.", "bbbbbbb.", "bbbbbbb.", "bwwwwww.", ".bbbbbb."},
+	}},
+	{"shopping", [][8]string{
+		{"ss......", ".s......", ".soooooo", ".soooooo", ".sooooo.", ".sssss..", "........", ".s...s.."},
+	}},
+	{"up", [][8]string{
+		{"...GG...", "..GGGG..", ".GGGGGG.", "GGGGGGGG", "...GG...", "...GG...", "...GG...", "...GG..."},
+	}},
+	{"down", [][8]string{
+		{"...oo...", "...oo...", "...oo...", "...oo...", "oooooooo", ".oooooo.", "..oooo..", "...oo..."},
+	}},
+	{"cross", [][8]string{
+		{"rr....rr", "rrr..rrr", ".rrrrrr.", "..rrrr..", "..rrrr..", ".rrrrrr.", "rrr..rrr", "rr....rr"},
+	}},
+	{"question", [][8]string{
+		{"..yyyy..", ".yy..yy.", ".....yy.", "....yy..", "...yy...", "........", "...yy...", "........"},
+	}},
 }
 
 func icons() []string {

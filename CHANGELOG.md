@@ -11,4 +11,5 @@
 - **Music screen** is now a choice: off, in the rotation, or priority while playing. If you had it turned
   off, please turn it off again. The old setting can't be carried over.
 - New setting **Pixel shape**: round or square.
+- 42 new icons for the home, people, pets, travel and more. Some other words for icons work too.
 - Icons stand still while text scrolls or a border flashes.

@@ -478,3 +478,12 @@ func TestDropTimedKeepsHeld(t *testing.T) {
 		t.Errorf("%+v %v, %d left, since %v", m, ok, q.Len(), q.Started())
 	}
 }
+
+func TestOtherWordsForIcons(t *testing.T) {
+	has := func(n string) bool { return n == "fridge" || n == "bike" || n == "wi-fi" }
+	for in, want := range map[string]string{"Refrigerator": "fridge", " bicycle ": "bike", "fridge": "fridge", "wi-fi": "wi-fi", "pill": "", "nothing": ""} {
+		if got := IconIfKnown(in, has); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

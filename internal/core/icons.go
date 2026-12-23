@@ -1,6 +1,9 @@
 package core
 
-import "strings"
+import (
+	"maps"
+	"strings"
+)
 
 // weatherIcons are, for each Home Assistant weather condition, the icon names to try in order; the first
 // the renderer has is used.
@@ -37,11 +40,50 @@ func WeatherIcon(condition string, has func(name string) bool) string {
 	return ""
 }
 
-// IconIfKnown returns name when has accepts it, or "".
+// iconNames are other words for an icon, and the name it has.
+var iconNames = map[string]string{
+	"refrigerator":    "fridge",
+	"freezer":         "fridge",
+	"tumble-dryer":    "dryer",
+	"washing-machine": "washer",
+	"tea":             "coffee",
+	"shutters":        "blinds",
+	"garage-door":     "garage",
+	"user":            "person",
+	"family":          "people",
+	"bicycle":         "bike",
+	"airplane":        "plane",
+	"flight":          "plane",
+	"christmas-tree":  "tree",
+	"present":         "gift",
+	"birthday":        "cake",
+	"alarm-clock":     "alarm",
+	"outlet":          "plug",
+	"wi-fi":           "wifi",
+	"pill":            "medicine",
+	"pills":           "medicine",
+	"cart":            "shopping",
+	"arrow-up":        "up",
+	"arrow-down":      "down",
+	"close":           "cross",
+	"garbage":         "trash",
+	"vacuum":          "robot-vacuum",
+	"television":      "tv",
+	"parcel":          "package",
+	"email":           "mail",
+}
+
+// IconWords is the other words for icons, with the names they stand for.
+func IconWords() map[string]string { return maps.Clone(iconNames) }
+
+// IconIfKnown returns the icon of name, or of another word for it, when has accepts it, or "".
 func IconIfKnown(name string, has func(string) bool) string {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name != "" && has != nil && has(name) {
 		return name
+	}
+	if other := iconNames[name]; other != "" && has != nil && has(other) {
+		return other
 	}
 	return ""
 }

@@ -302,13 +302,23 @@ func TestIcons(t *testing.T) {
 		"warning", "info", "heart", "check", "battery", "charging", "washer", "calendar",
 		"mail", "phone", "timer", "car", "trash", "plant", "fire", "leak", "fan", "tv",
 		"robot-vacuum", "package",
+		"dishwasher", "dryer", "oven", "microwave", "fridge", "coffee", "shower", "toilet",
+		"bed", "window", "blinds", "garage", "key", "camera", "doorbell", "person",
+		"people", "baby", "dog", "cat", "bus", "bike", "plane", "train",
+		"sunrise", "sunset", "umbrella", "tree", "gift", "cake", "clock", "alarm",
+		"plug", "solar", "wifi", "medicine", "book", "shopping", "up", "down",
+		"cross", "question",
+	}
+	if len(iconList) != len(wantAll) {
+		t.Errorf("%d icons, want %d", len(iconList), len(wantAll))
 	}
 	for _, n := range wantAll {
 		if !seen[n] {
 			t.Errorf("missing icon %q", n)
 		}
 	}
-	wantAnim := []string{"rain", "snow", "storm", "wind", "sun", "bell", "washer", "heart", "music-note", "charging", "warning"}
+	wantAnim := []string{"rain", "snow", "storm", "wind", "sun", "bell", "washer", "heart", "music-note", "charging", "warning",
+		"dishwasher", "dryer", "coffee", "shower", "doorbell", "cake", "alarm"}
 	for _, n := range wantAnim {
 		a := image.NewRGBA(image.Rect(0, 0, 8, 8))
 		b := image.NewRGBA(image.Rect(0, 0, 8, 8))

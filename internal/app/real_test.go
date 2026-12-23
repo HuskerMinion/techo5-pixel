@@ -2,9 +2,11 @@ package app
 
 import (
 	"image"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/HuskerMinion/techo5-pixel/internal/core"
 	"github.com/HuskerMinion/techo5-pixel/render"
 	"github.com/HuskerMinion/techo5/echod/pkg/addonapi"
 )
@@ -26,5 +28,15 @@ func TestRealRendererFitsAnImage(t *testing.T) {
 			t.Fatalf("%v: %d bytes, %v", sz.m, len(b), err)
 		}
 		t.Logf("%v: %d bytes", sz.m, len(b))
+	}
+}
+
+// Every other word for an icon leads to one the renderer has, and is not the name of an icon itself.
+func TestOtherWordsLeadToIcons(t *testing.T) {
+	has := func(n string) bool { return slices.Contains(render.Icons(), n) }
+	for word, name := range core.IconWords() {
+		if has(word) || !has(name) || core.IconIfKnown(word, has) != name {
+			t.Errorf("%q for %q", word, name)
+		}
 	}
 }
