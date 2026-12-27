@@ -47,7 +47,7 @@ or swipe left and right. The arrow is hidden while text scrolls, and swiping sti
 
 | Screen | What it shows |
 | --- | --- |
-| Clock | The time, the date and the weather. The seven dashes at the bottom are the days of the week, Sunday to Saturday, with today lit. |
+| Clock | The time, the date and the weather. The seven dashes at the bottom show the days of the week, with today lit. Sunday is first unless you turn on **Week starts Monday** in the add-on's settings. |
 | Information | The weather, then the values you send |
 | Music | The station, title and artist, while something plays |
 | Custom screens | Up to 8 screens you push, in the order first sent |
@@ -307,6 +307,7 @@ These are on the add-on's card on the setup page.
 | Seconds per screen | 10 |
 | Seconds per message | 10 |
 | Clock | auto, which follows the device |
+| Week starts Monday | off (Sunday first). This is separate from the device's calendar setting. |
 | Weather on the clock | on (this also controls the weather on the information screen) |
 | Information screen | on |
 | Music screen | in the rotation. It can also be off, or priority while playing. |

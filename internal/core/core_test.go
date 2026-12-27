@@ -10,6 +10,18 @@ import (
 
 var t0 = time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 
+// TestMondayFirst keeps Sunday first for existing installations.
+func TestMondayFirst(t *testing.T) {
+	if ParseSettings(nil).MondayFirst {
+		t.Fatal("expected Sunday first by default")
+	}
+	for _, on := range []bool{true, false} {
+		if ParseSettings(map[string]any{"week_starts_monday": on}).MondayFirst != on {
+			t.Errorf("week_starts_monday = %v was ignored", on)
+		}
+	}
+}
+
 func TestParseSettings(t *testing.T) {
 	if got := ParseSettings(nil); got != DefaultSettings() {
 		t.Fatalf("defaults: %+v", got)
