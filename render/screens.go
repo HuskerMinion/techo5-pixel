@@ -93,8 +93,8 @@ func drawClock(img *image.RGBA, c Clock, t time.Duration) {
 	font7.draw(img, ts, x, oy+2, 2, white, top)
 	font7.draw(img, ts, x, oy+2, 2, ice, bot)
 
-	date := strings.ToUpper(c.Now.Format("Mon Jan 2"))
-	font5.draw(img, date, (W-font5.width(date))/2, oy+19, 1, amber, img.Bounds())
+	date := dateText(c.Now, c.Lang)
+	fontDate.draw(img, date, (W-fontDate.width(date))/2, oy+19-dateRise, 1, amber, img.Bounds())
 	if c.WeatherIcon != "" {
 		drawIcon(img, c.WeatherIcon, 1, oy+24, false, t)
 	}

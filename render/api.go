@@ -35,6 +35,7 @@ type Clock struct {
 	Now         time.Time
 	Use24h      bool
 	MondayFirst bool
+	Lang        string // what the date is written in, like "de"; "" is English
 	WeatherIcon string // an icon name from Icons(), "" for none
 	Temp        string // already formatted, like "72°" ; "" for none
 }

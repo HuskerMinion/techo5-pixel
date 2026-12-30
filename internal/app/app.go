@@ -88,6 +88,7 @@ type App struct {
 	set        core.Settings
 	loc        *time.Location
 	device24h  bool
+	lang       string // the device's language, from hello: no event tells a change of it
 	matrix     render.Size
 	screen     image.Rectangle
 	weather    addonapi.Weather
@@ -146,6 +147,7 @@ func New(api API, w addonapi.Welcome, state string) (*App, error) {
 		set:    core.ParseSettings(w.Settings),
 		matrix: render.Size{W: mw, H: mh},
 		screen: image.Rect(0, 0, w.Device.Width, w.Device.Height),
+		lang:   w.Device.Language,
 		pics:   newAlbum(api),
 		// TECHO5 before home faces never grants this.
 		canFace: slices.Contains(w.Capabilities, addonapi.CapScreenFace),
@@ -633,7 +635,7 @@ func (a *App) infoRows() []render.InfoRow {
 
 // clock applies the display preferences to the device's local time.
 func (a *App) clock(now time.Time) render.Clock {
-	c := render.Clock{Now: now, Use24h: a.set.Use24h(a.device24h), MondayFirst: a.set.MondayFirst}
+	c := render.Clock{Now: now, Use24h: a.set.Use24h(a.device24h), MondayFirst: a.set.MondayFirst, Lang: a.lang}
 	if a.set.ShowWeather && a.weather.Available && a.weather.Current != nil {
 		c.WeatherIcon = core.WeatherIcon(a.weather.Current.Condition, a.hasSmall)
 		if t := a.weather.Current.Temperature; t != nil {

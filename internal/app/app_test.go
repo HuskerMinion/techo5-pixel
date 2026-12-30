@@ -915,3 +915,19 @@ func TestTheCommandsAreOnesTECHO5Takes(t *testing.T) {
 		}
 	}
 }
+
+// The clock's date is in the language hello says, and stays so when a locale event comes, which has none.
+func TestClockLanguage(t *testing.T) {
+	a, err := New(&fakeAPI{}, addonapi.Welcome{Device: addonapi.Device{Width: 960, Height: 480, TimeZone: "UTC", Language: "de"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(addonapi.Locale{TimeZone: "UTC", Clock24: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Event(context.Background(), addonapi.Event{Event: addonapi.EventLocale, Data: b}, t0)
+	if c := a.clock(t0); c.Lang != "de" || !c.Use24h {
+		t.Errorf("clock is %+v", c)
+	}
+}

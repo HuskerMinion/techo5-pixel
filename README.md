@@ -47,7 +47,7 @@ or swipe left and right. The arrow is hidden while text scrolls, and swiping sti
 
 | Screen | What it shows |
 | --- | --- |
-| Clock | The time, the date and the weather. The seven dashes at the bottom show the days of the week, with today lit. Sunday is first unless you turn on **Week starts Monday** in the add-on's settings. |
+| Clock | The time, the date and the weather. The seven dashes at the bottom show the days of the week, with today lit. Sunday is first unless you turn on **Week starts Monday** in the add-on's settings. The date is in the device's language. In Japanese it is only numbers, like 12/30. If you change the language, stop the add-on on the setup page and start it again. |
 | Information | The weather, then the values you send |
 | Music | The station, title and artist, while something plays |
 | Custom screens | Up to 8 screens you push, in the order first sent |
