@@ -63,6 +63,7 @@
       {"key": "rotate_seconds", "label": "Seconds per screen", "type": "number", "min": 3, "max": 120, "step": 1},
       {"key": "message_seconds", "label": "Seconds per message", "type": "number", "min": 1, "max": 600, "step": 1},
       {"key": "clock_format", "label": "Clock", "type": "select", "options": ["auto", "12", "24"]},
+      {"key": "week_starts_monday", "label": "Week starts Monday", "type": "bool"},
       {"key": "show_weather", "label": "Weather on the clock", "type": "bool"},
       {"key": "show_info", "label": "Information screen", "type": "bool"},
       {"key": "music", "label": "Music screen", "type": "select", "options": ["off", "in the rotation", "priority while playing"]},

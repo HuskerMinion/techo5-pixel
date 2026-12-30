@@ -631,8 +631,9 @@ func (a *App) infoRows() []render.InfoRow {
 	return out
 }
 
+// clock applies the display preferences to the device's local time.
 func (a *App) clock(now time.Time) render.Clock {
-	c := render.Clock{Now: now, Use24h: a.set.Use24h(a.device24h)}
+	c := render.Clock{Now: now, Use24h: a.set.Use24h(a.device24h), MondayFirst: a.set.MondayFirst}
 	if a.set.ShowWeather && a.weather.Available && a.weather.Current != nil {
 		c.WeatherIcon = core.WeatherIcon(a.weather.Current.Condition, a.hasSmall)
 		if t := a.weather.Current.Temperature; t != nil {

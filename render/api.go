@@ -34,6 +34,7 @@ const (
 type Clock struct {
 	Now         time.Time
 	Use24h      bool
+	MondayFirst bool
 	WeatherIcon string // an icon name from Icons(), "" for none
 	Temp        string // already formatted, like "72°" ; "" for none
 }

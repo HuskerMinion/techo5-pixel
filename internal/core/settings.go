@@ -16,6 +16,7 @@ import (
 const (
 	KeyRotate      = "rotate_seconds"
 	KeyClock       = "clock_format"
+	KeyMondayFirst = "week_starts_monday"
 	KeyShowWeather = "show_weather"
 	KeyShowInfo    = "show_info"
 	KeyMusic       = "music"
@@ -98,6 +99,7 @@ func ParseIconSize(s string) (large, ok bool) {
 type Settings struct {
 	Rotate      time.Duration
 	Clock       string
+	MondayFirst bool
 	ShowWeather bool
 	ShowInfo    bool
 	Music       string
@@ -130,6 +132,9 @@ func ParseSettings(v map[string]any) Settings {
 		case ClockAuto, "":
 			s.Clock = ClockAuto
 		}
+	}
+	if b, ok := boolean(v[KeyMondayFirst]); ok {
+		s.MondayFirst = b
 	}
 	if b, ok := boolean(v[KeyShowWeather]); ok {
 		s.ShowWeather = b

@@ -101,9 +101,12 @@ func drawClock(img *image.RGBA, c Clock, t time.Duration) {
 	if c.Temp != "" {
 		font5.draw(img, c.Temp, 11, oy+26, 1, white, image.Rect(0, 0, 28, H))
 	}
-	// Sunday first, as TECHO5's own calendar has it. The last dash ends at x=61, clear of the bottom-right
-	// indicator on 64x32.
+	// Keep Sunday first for existing clocks unless the owner chooses Monday.
 	today := int(c.Now.Weekday())
+	if c.MondayFirst {
+		today = (today + 6) % 7
+	}
+	// The last dash ends at x=61, clear of the bottom-right indicator on 64x32.
 	for i := 0; i < 7; i++ {
 		col := dark
 		if i == today {
