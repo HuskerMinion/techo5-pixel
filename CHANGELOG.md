@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- The clock's date is in your device's language, like `MI 30. DEZ` in German. In Japanese it's only numbers,
+  like 12/30.
+- If you change the device's language, stop the add-on on the setup page and start it again. The date changes
+  after that.
+- New setting **Week starts Monday**: the seven dashes under the clock start with Monday instead of Sunday.
+  It's off until you turn it on. Thanks to jardous for adding it.
+
 ## 0.5.0
 
 - 35 new icons: heating and cooling, computers, sound and games, money, and nine brands such as YouTube and
